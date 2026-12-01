@@ -1217,29 +1217,6 @@ input {
   gap: 6px;
 }
 
-.detail-digital {
-  font-size: 0.8rem;
-}
-
-.digital-indicator {
-  display: inline-block;
-  padding: 2px 8px;
-  border-radius: var(--radius-full);
-  font-weight: 600;
-}
-
-.digital-yes {
-  background: rgba(93, 230, 153, 0.12);
-  color: #5de699;
-  border: 1px solid rgba(93, 230, 153, 0.3);
-}
-
-.digital-pending {
-  background: rgba(167, 139, 250, 0.12);
-  color: #a78bfa;
-  border: 1px solid rgba(167, 139, 250, 0.3);
-}
-
 .detail-links {
   display: flex;
   gap: 10px;
@@ -1396,46 +1373,249 @@ input {
   text-decoration: underline;
 }
 
-/* Quick facts strip — headline facts grouped at the top of the body */
-.detail-quickfacts {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
-  gap: 14px 24px;
-  padding-bottom: 0.5rem;
+/* ─────────────────────────────────────────────────────────────
+   Detail — fact cards (grouped quick facts)
+───────────────────────────────────────────────────────────── */
+.detail-facts {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
 }
 
-.detail-quickfact {
+/* Anchor call-out — next episode (TV) / digital release (movies) */
+.detail-anchor {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: var(--radius-md);
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+}
+
+.detail-anchor--next,
+.detail-anchor--ok {
+  border-color: rgba(93, 230, 153, 0.25);
+  background: linear-gradient(180deg, rgba(93, 230, 153, 0.07), rgba(93, 230, 153, 0.02));
+}
+
+.detail-anchor--pending {
+  border-color: rgba(167, 139, 250, 0.25);
+  background: linear-gradient(180deg, rgba(167, 139, 250, 0.07), rgba(167, 139, 250, 0.02));
+}
+
+.detail-anchor-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+  border-radius: var(--radius-full);
+  font-size: 0.92rem;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.detail-anchor-main {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.detail-anchor-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.detail-anchor-label {
+  font-size: 0.74rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+
+/* Timing / status pill — deliberately separate from the type tags below */
+.detail-anchor-badge {
+  font-size: 0.8rem;
+  font-weight: 700;
+  padding: 1px 8px;
+  border-radius: var(--radius-full);
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text-secondary);
+}
+
+.detail-anchor-badge--next,
+.detail-anchor-badge--ok {
+  background: rgba(93, 230, 153, 0.12);
+  color: #5de699;
+  border: 1px solid rgba(93, 230, 153, 0.3);
+}
+
+.detail-anchor-badge--pending {
+  background: rgba(167, 139, 250, 0.12);
+  color: #a78bfa;
+  border: 1px solid rgba(167, 139, 250, 0.3);
+}
+
+.detail-anchor-title {
+  font-size: 1.08rem;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--text-primary);
+}
+
+.detail-anchor--next .detail-anchor-title { color: #5de699; }
+
+.detail-anchor-sub {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 0.9rem;
+  color: var(--text-secondary);
+}
+
+.detail-anchor-tag {
+  font-size: 0.76rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  padding: 1px 7px;
+  border-radius: var(--radius-full);
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text-secondary);
+}
+
+/* Soft card grouping related facts under a short heading */
+.detail-factcard {
+  padding: 13px 15px 15px;
+  border-radius: var(--radius-md);
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+}
+
+.detail-factcard-title {
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  font-weight: 700;
+  color: var(--text-muted);
+  margin-bottom: 12px;
+}
+
+/* Facts sit shoulder-to-shoulder at their natural width — nothing stretches
+   out to fill the card. `.detail-fact--wide` opts a fact onto its own row. */
+.detail-factcard-grid {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 18px 30px;
+}
+
+.detail-fact {
   display: flex;
   flex-direction: column;
   gap: 3px;
   min-width: 0;
+  max-width: 340px;
 }
 
-.detail-quickfact--wide { grid-column: 1 / -1; }
+.detail-fact--wide {
+  flex-basis: 100%;
+  max-width: 100%;
+}
 
-.detail-quickfact-label {
-  font-size: 0.64rem;
+.detail-fact-label {
+  font-size: 0.72rem;
   text-transform: uppercase;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.07em;
   color: var(--text-muted);
   font-weight: 700;
 }
 
-.detail-quickfact-value {
-  font-size: 0.92rem;
+.detail-fact-value {
+  font-size: 1.04rem;
   color: var(--text-primary);
   line-height: 1.35;
+  min-width: 0;
 }
 
-.detail-quickfact--score .detail-quickfact-value {
+/* Score — the numeric score and the vote count read as two separate things */
+.detail-score-value {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.detail-score-value-num {
   font-weight: 700;
   color: #ffd166;
 }
 
-.detail-quickfact--next .detail-quickfact-value {
+.detail-score-value-votes {
+  font-size: 0.87rem;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+/* Credits stingers — unmistakable per state: yes / no / no data */
+.detail-credits-chip {
+  display: inline-block;
+  font-size: 0.85rem;
+  font-weight: 700;
+  padding: 2px 9px;
+  border-radius: var(--radius-full);
+}
+
+.detail-credits-chip--yes {
+  background: rgba(93, 230, 153, 0.12);
   color: #5de699;
+  border: 1px solid rgba(93, 230, 153, 0.3);
+}
+
+.detail-credits-chip--no {
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text-secondary);
+  border: 1px solid var(--border);
+}
+
+.detail-credits-chip--unknown {
+  background: transparent;
+  color: var(--text-muted);
+  border: 1px dashed rgba(255, 255, 255, 0.16);
   font-weight: 600;
 }
+
+.detail-fact-links {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.detail-fact-sep { color: var(--text-muted); }
+
+/* Long language lists collapse to the first couple + a toggle */
+.detail-langs {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.detail-langs-toggle {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--accent);
+  padding: 0;
+  white-space: nowrap;
+}
+.detail-langs-toggle:hover { text-decoration: underline; }
 
 /* ─────────────────────────────────────────────────────────────
    Detail — ratings (external score sources)
@@ -1678,18 +1858,6 @@ a.detail-franchise-name:hover {
   padding: 3px 10px;
   color: var(--text-muted);
   white-space: nowrap;
-}
-
-/* Combined game tags (player perspectives / modes / genres) */
-.detail-tag-chip {
-  font-size: 0.72rem;
-  font-weight: 600;
-  border-radius: var(--radius-full);
-  padding: 4px 11px;
-  white-space: nowrap;
-  background: rgba(255,255,255,0.05);
-  border: 1px solid var(--border);
-  color: var(--text-secondary);
 }
 
 /* Content area */
@@ -2204,26 +2372,29 @@ a.detail-franchise-name:hover {
 }
 
 /* ─────────────────────────────────────────────────────────────
-   Game Detail — age ratings
+   Game Detail — age ratings & platforms
+   Plain inline items (no pill/card chrome) so they don't read as
+   "a card inside a card inside a card".
 ───────────────────────────────────────────────────────────── */
-.detail-ageratings {
+.detail-ageratings,
+.detail-platform-row {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  align-items: center;
+  gap: 6px 20px;
 }
 
-.detail-agerating {
+.detail-agerating,
+.detail-platform-chip {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 4px 10px;
-  border-radius: var(--radius-full);
-  background: var(--bg-card);
-  border: 1px solid var(--border);
+  font-size: 0.85rem;
+  color: var(--text-primary);
 }
 
 .detail-agerating-org {
-  font-size: 0.66rem;
+  font-size: 0.68rem;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.06em;
@@ -2231,66 +2402,15 @@ a.detail-franchise-name:hover {
 }
 
 .detail-agerating-val {
-  font-size: 0.8rem;
+  font-size: 0.85rem;
   font-weight: 700;
   color: var(--text-primary);
 }
 
-/* ─────────────────────────────────────────────────────────────
-   Game Detail — platforms
-───────────────────────────────────────────────────────────── */
-.detail-platform-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.detail-platform-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 5px 11px 5px 7px;
-  border-radius: var(--radius-full);
-  background: var(--bg-card);
-  border: 1px solid var(--border);
-  font-size: 0.8rem;
-  color: var(--text-primary);
-}
-
 .detail-platform-logo {
-  width: 20px;
-  height: 20px;
+  width: 18px;
+  height: 18px;
   object-fit: contain;
-}
-
-/* ─────────────────────────────────────────────────────────────
-   Game Detail — engines
-───────────────────────────────────────────────────────────── */
-.detail-engine-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-}
-
-.detail-engine-card {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 12px;
-  border-radius: var(--radius-md);
-  background: var(--bg-card);
-  border: 1px solid var(--border);
-}
-
-.detail-engine-logo {
-  max-height: 26px;
-  max-width: 70px;
-  object-fit: contain;
-}
-
-.detail-engine-name {
-  font-size: 0.82rem;
-  color: var(--text-primary);
 }
 
 /* ─────────────────────────────────────────────────────────────
@@ -2302,9 +2422,7 @@ a.detail-franchise-name:hover {
   gap: 8px;
 }
 
-.detail-store-chip,
-.detail-link-chip,
-.detail-franchise-chip {
+.detail-store-chip {
   display: inline-flex;
   align-items: center;
   padding: 5px 12px;
@@ -2313,36 +2431,12 @@ a.detail-franchise-name:hover {
   font-weight: 600;
   text-decoration: none;
   transition: background var(--transition), border-color var(--transition), color var(--transition);
-}
-
-.detail-store-chip {
   background: var(--accent-dim);
   color: #ff8a91;
   border: 1px solid rgba(229, 9, 20, 0.3);
 }
 .detail-store-chip:hover {
   background: rgba(229, 9, 20, 0.25);
-  color: #fff;
-}
-
-.detail-link-chip {
-  background: var(--bg-card);
-  color: var(--text-secondary);
-  border: 1px solid var(--border);
-}
-.detail-link-chip:hover {
-  background: var(--bg-card-hover);
-  color: var(--text-primary);
-  border-color: rgba(255,255,255,0.18);
-}
-
-.detail-franchise-chip {
-  background: rgba(212, 170, 255, 0.12);
-  color: #d4aaff;
-  border: 1px solid rgba(212, 170, 255, 0.3);
-}
-.detail-franchise-chip:hover {
-  background: rgba(212, 170, 255, 0.22);
   color: #fff;
 }
 
@@ -3500,13 +3594,22 @@ body.bulk-open .back-to-top { bottom: 86px; }
 }
 
 
-/* Clickable quick-fact value (e.g. Universe) */
-.detail-quickfact-link {
+/* Clickable fact value (Universe / Franchise / Based On) */
+.detail-fact-link {
   color: var(--text-primary);
   text-decoration: underline;
   text-decoration-color: rgba(255,255,255,0.25);
   text-underline-offset: 2px;
 }
-.detail-quickfact-link:hover {
+.detail-fact-link:hover {
   text-decoration-color: rgba(255,255,255,0.6);
 }
+
+/* Subtle "opens elsewhere" hint on outbound fact links */
+.detail-fact-arrow {
+  display: inline-block;
+  margin-left: 3px;
+  font-size: 0.72em;
+  color: var(--text-muted);
+}
+.detail-fact-link:hover .detail-fact-arrow { color: var(--text-secondary); }

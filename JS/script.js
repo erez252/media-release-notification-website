@@ -1445,26 +1445,6 @@ function buildDetailContent(d) {
     headline.appendChild(genreWrap);
   }
 
-  // Digital / expected on digital
-  const digitalEl = document.createElement('div');
-  digitalEl.className = 'detail-digital';
-  if (d.digital) {
-    digitalEl.innerHTML = `<span class="digital-indicator digital-yes">✓ Available digitally</span>`;
-  } else if (d.expected_on_digital) {
-    const raw   = d.expected_on_digital;
-    let label;
-    if (raw === 'Unknown(?)') {
-      label = 'Unknown';
-    } else {
-      const parsedDate = new Date(`${raw}T00:00:00`);
-      const dayEn = isNaN(parsedDate) ? '' : parsedDate.toLocaleDateString('en-US', { weekday: 'long' });
-      const localDate = fmtDate(raw) ?? raw;
-      label = dayEn ? `${localDate}, ${dayEn}` : localDate;
-    }
-    digitalEl.innerHTML = `<span class="digital-indicator digital-pending">⏳ Expected on digital: ${label}</span>`;
-  }
-  if (digitalEl.innerHTML) headline.appendChild(digitalEl);
-
   // External links — Official Site, IMDb, TMDB
   const linksRow = document.createElement('div');
   linksRow.className = 'detail-links';
@@ -1525,27 +1505,64 @@ function buildDetailContent(d) {
   const body = document.createElement('div');
   body.className = 'detail-body';
 
-  // Facts strip — every headline fact grouped in one place
-  const runtimeStr = d.runtime ? `${Math.floor(d.runtime / 60)}h ${d.runtime % 60}m` : null;
-  const facts = buildQuickFacts([
-    { label: 'Score',        value: d.vote_average ? `★ ${d.vote_average.toFixed(1)}` + (d.vote_count ? ` (${fmt(d.vote_count)} votes)` : '') : null, cls: 'detail-quickfact--score' },
-    { label: 'Runtime',      value: runtimeStr },
-    { label: 'Release Date', value: fmtDate(d.release_date) },
-    { label: 'Status',       value: d.status },
-    { label: 'Age Rating',   value: d.age_rating },
-    { label: 'Studio',       value: d.production_companies?.[0]?.name },
-    { label: 'Country',      value: d.origin_country?.length ? d.origin_country.map(fullRegion).join(', ') : null },
-    { label: 'Language',     value: d.original_language ? fullLang(d.original_language) : null },
-    { label: 'Budget',       value: d.budget  > 0 ? `$${fmt(d.budget)}`  : null },
-    { label: 'Revenue',      value: d.revenue > 0 ? `$${fmt(d.revenue)}` : null },
-    { label: 'Universe',     value: d.universe?.name || null, wikiId: d.universe?.wiki_id || d.universe?.wikidata_id || null },
-    { label: 'Franchise',value: d.main_franchises?.[0]?.name && !d.previous && !d.following? d.main_franchises[0].name: null,wikiId: d.main_franchises?.[0]?.wiki_id || d.main_franchises?.[0]?.wikidata_id || null},
-  ]);
-  if (facts) body.appendChild(facts);
+  // Facts — grouped soft cards, anchored by the digital release call-out
+  const factsWrap = document.createElement('div');
+  factsWrap.className = 'detail-facts';
 
-  // Based On — source works, linked to Wikidata
-  const basedOnSec = buildBasedOnSection(d);
-  if (basedOnSec) body.appendChild(basedOnSec);
+  if (d.digital) {
+    factsWrap.appendChild(buildAnchorCard({
+      icon: '✓', tone: 'ok',
+      label: 'Digital Release', badge: 'Available', badgeTone: 'ok',
+      title: 'Available digitally',
+    }));
+  } else if (d.expected_on_digital) {
+    const raw = d.expected_on_digital;
+    let sub = null;
+    if (raw !== 'Unknown(?)') {
+      const parsedDate = new Date(`${raw}T00:00:00`);
+      const dayEn = isNaN(parsedDate) ? '' : parsedDate.toLocaleDateString('en-US', { weekday: 'long' });
+      const localDate = fmtDate(raw) ?? raw;
+      sub = dayEn ? `${localDate}, ${dayEn}` : localDate;
+    }
+    factsWrap.appendChild(buildAnchorCard({
+      icon: '⏳', tone: 'pending',
+      label: 'Digital Release', badge: 'Upcoming', badgeTone: 'pending',
+      title: 'Expected on digital', sub,
+    }));
+  }
+
+  const movieSourceFacts = [
+    { label: 'Universe',  value: buildWikiValue(d.universe?.name, d.universe?.wiki_id || d.universe?.wikidata_id) },
+    { label: 'Franchise', value: (d.main_franchises?.[0]?.name && !d.previous && !d.following)
+        ? buildWikiValue(d.main_franchises[0].name, d.main_franchises[0].wiki_id || d.main_franchises[0].wikidata_id)
+        : null },
+    { label: 'Based On',  value: buildBasedOnValue(d.based_on), wide: true },
+  ];
+
+  [
+    buildFactCard('Release & Status', [
+      { label: 'Status',       value: d.status },
+      { label: 'Release Date', value: fmtDate(d.release_date) },
+      { label: 'Runtime',      value: fmtRuntimeMins(d.runtime) },
+      { label: 'Age Rating',   value: d.age_rating },
+    ]),
+    buildFactCard('Budget & Revenue', [
+      { label: 'Budget',  value: d.budget  > 0 ? `$${fmt(d.budget)}`  : null },
+      { label: 'Revenue', value: d.revenue > 0 ? `$${fmt(d.revenue)}` : null },
+    ]),
+    buildFactCard('Production & Origin', [
+      { label: 'Studio',   value: d.production_companies?.[0]?.name },
+      { label: 'Country',  value: d.origin_country?.length ? d.origin_country.map(fullRegion).join(', ') : null },
+      { label: 'Language', value: d.original_language ? fullLang(d.original_language) : null },
+    ]),
+    buildFactCard('Universe & Source', movieSourceFacts),
+    buildFactCard('Credits Scenes', [
+      d.during_credits !== undefined ? { label: 'During Credits', value: buildCreditsValue(d.during_credits) } : null,
+      d.after_credits  !== undefined ? { label: 'After Credits',  value: buildCreditsValue(d.after_credits)  } : null,
+    ]),
+  ].forEach(card => { if (card) factsWrap.appendChild(card); });
+
+  if (factsWrap.children.length) body.appendChild(factsWrap);
 
   // Overview
   if (d.overview) {
@@ -2143,23 +2160,292 @@ function buildSeriesFranchiseSection(d) {
   return sec;
 }
 
-/** "Based on" — books, articles or earlier works, linked to Wikidata. */
-function buildBasedOnSection(d) {
-  const items = (d.based_on || []).filter(b => b && b.name);
-  if (!items.length) return null;
+// ─────────────────────────────────────────────────────────────
+// Detail — fact cards (grouped quick facts)
+// ─────────────────────────────────────────────────────────────
 
-  const sec = detailSection('Based On');
-  const row = document.createElement('div');
-  row.className = 'detail-linkrow';
+/**
+ * Minutes → "2h 30m (150 min)". Sub-hour durations stay concise ("45m"),
+ * so a zero-hour prefix is never shown.
+ */
+function fmtRuntimeMins(mins) {
+  if (typeof mins !== 'number' || !isFinite(mins) || mins <= 0) return null;
+  const total = Math.round(mins);
+  const h = Math.floor(total / 60);
+  const m = total % 60;
+  if (!h) return `${m}m`;
+  return `${m ? `${h}h ${m}m` : `${h}h`} (${total.toLocaleString('en-US')} min)`;
+}
 
-  items.forEach(b => {
-    const chip = buildEntityLink(b, 'detail-link-chip');
-    chip.textContent = b.name;
-    row.appendChild(chip);
+/** "Today" / "Tomorrow" / "In 5 days" for a date. */
+function relativeDayLabel(date) {
+  const now    = new Date();
+  const today  = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const target = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  const days   = Math.round((target - today) / 86400000);
+  if (days <= 0) return 'Today';
+  if (days === 1) return 'Tomorrow';
+  return `In ${days} days`;
+}
+
+/** Title-case a raw episode type ("mid season finale" → "Mid Season Finale"). */
+function titleCaseWords(str) {
+  return String(str)
+    .split(/\s+/)
+    .filter(Boolean)
+    .map(w => w.charAt(0).toUpperCase() + w.slice(1))
+    .join(' ');
+}
+
+/** "★ 7.9" — the vote count is set apart in its own muted span. */
+function buildScoreValue(voteAverage, voteCount) {
+  if (!voteAverage) return null;
+
+  const wrap = document.createElement('span');
+  wrap.className = 'detail-score-value';
+
+  const score = document.createElement('span');
+  score.className = 'detail-score-value-num';
+  score.textContent = `★ ${Number(voteAverage).toFixed(1)}`;
+  wrap.appendChild(score);
+
+  if (voteCount) {
+    const votes = document.createElement('span');
+    votes.className = 'detail-score-value-votes';
+    votes.textContent = `${Number(voteCount).toLocaleString('en-US')} votes`;
+    wrap.appendChild(votes);
+  }
+  return wrap;
+}
+
+/** Credits stinger state: true → Yes, false → No, null/absent → No data. */
+function buildCreditsValue(val) {
+  const state = val === true ? 'yes' : (val === false ? 'no' : 'unknown');
+  const chip = document.createElement('span');
+  chip.className = `detail-credits-chip detail-credits-chip--${state}`;
+  chip.textContent = state === 'yes' ? 'Yes' : (state === 'no' ? 'No' : 'No data');
+  return chip;
+}
+
+/** Outbound Wikipedia/Wikidata link with a subtle "opens elsewhere" arrow. */
+function buildExternalFactLink(text, href) {
+  const a = document.createElement('a');
+  a.href   = href;
+  a.target = '_blank';
+  a.rel    = 'noopener noreferrer';
+  a.className = 'detail-fact-link';
+
+  const label = document.createElement('span');
+  label.textContent = text;
+  a.appendChild(label);
+
+  const arrow = document.createElement('span');
+  arrow.className = 'detail-fact-arrow';
+  arrow.setAttribute('aria-hidden', 'true');
+  arrow.textContent = '↗';
+  a.appendChild(arrow);
+
+  return a;
+}
+
+/** Universe / franchise / source value — Wikidata link with the arrow. */
+function buildWikiValue(name, wikiId) {
+  if (!name) return null;
+  return wikiId ? buildExternalFactLink(name, wikiGoUrl(wikiId)) : name;
+}
+
+/** A row of linked source-material names ("Based On"). */
+function buildBasedOnValue(items) {
+  const list = (items || []).filter(b => b && b.name);
+  if (!list.length) return null;
+
+  const wrap = document.createElement('span');
+  wrap.className = 'detail-fact-links';
+
+  list.forEach((b, i) => {
+    if (i) {
+      const sep = document.createElement('span');
+      sep.className = 'detail-fact-sep';
+      sep.textContent = '·';
+      wrap.appendChild(sep);
+    }
+
+    const target = tmdbTargetOf(b);
+    const wikiId = b.wiki_id || b.wikidata_id || null;
+
+    if (target) {
+      const a = document.createElement('a');
+      a.href = detailHash(target.id, target.type);
+      a.className = 'detail-fact-link';
+      a.textContent = b.name;
+      wrap.appendChild(a);
+    } else if (wikiId) {
+      wrap.appendChild(buildExternalFactLink(b.name, wikiGoUrl(wikiId)));
+    } else {
+      const span = document.createElement('span');
+      span.textContent = b.name;
+      wrap.appendChild(span);
+    }
   });
 
-  sec.appendChild(row);
-  return sec;
+  return wrap;
+}
+
+/**
+ * Language list value — shows the first couple of languages and hides the rest
+ * behind a toggle. English is prioritised when present. `value` is a string
+ * when short enough, otherwise a node with the collapsed text + toggle button.
+ */
+function buildLanguageValue(items) {
+  const langs = (items || []).filter(Boolean);
+  if (!langs.length) return null;
+
+  // English first, so it always survives the collapse
+  const ordered = [...langs];
+  const enIdx = ordered.findIndex(l => /^english$/i.test(l));
+  if (enIdx > 0) {
+    const [en] = ordered.splice(enIdx, 1);
+    ordered.unshift(en);
+  }
+
+  const VISIBLE = 2;
+  if (ordered.length <= VISIBLE) return ordered.join(', ');
+
+  const wrap = document.createElement('span');
+  wrap.className = 'detail-langs';
+
+  const text = document.createElement('span');
+  const toggle = document.createElement('button');
+  toggle.type = 'button';
+  toggle.className = 'detail-langs-toggle';
+
+  let expanded = false;
+  const render = () => {
+    text.textContent = (expanded ? ordered : ordered.slice(0, VISIBLE)).join(', ');
+    toggle.textContent = expanded ? 'Show less' : `+${ordered.length - VISIBLE} more`;
+    toggle.setAttribute('aria-expanded', String(expanded));
+  };
+  render();
+
+  toggle.addEventListener('click', () => { expanded = !expanded; render(); });
+
+  wrap.appendChild(text);
+  wrap.appendChild(toggle);
+  return wrap;
+}
+
+/**
+ * A soft card grouping related facts under a short heading.
+ * `facts` items: { label, value, wide } — `value` is a string or a DOM node.
+ * Returns null when no fact carries data, so empty cards never render.
+ */
+function buildFactCard(title, facts) {
+  const list = (facts || []).filter(f => f && f.value !== null && f.value !== undefined && f.value !== '');
+  if (!list.length) return null;
+
+  const card = document.createElement('div');
+  card.className = 'detail-factcard';
+
+  if (title) {
+    const h = document.createElement('h4');
+    h.className = 'detail-factcard-title';
+    h.textContent = title;
+    card.appendChild(h);
+  }
+
+  const grid = document.createElement('div');
+  grid.className = 'detail-factcard-grid';
+
+  list.forEach(f => {
+    const item = document.createElement('div');
+    item.className = 'detail-fact' + (f.wide ? ' detail-fact--wide' : '');
+
+    if (f.label) {
+      const label = document.createElement('span');
+      label.className = 'detail-fact-label';
+      label.textContent = f.label;
+      item.appendChild(label);
+    }
+
+    const value = document.createElement(typeof f.value === 'string' ? 'span' : 'div');
+    value.className = 'detail-fact-value';
+    if (typeof f.value === 'string') value.textContent = f.value;
+    else value.appendChild(f.value);
+
+    item.appendChild(value);
+    grid.appendChild(item);
+  });
+
+  card.appendChild(grid);
+  return card;
+}
+
+/**
+ * Highlighted call-out above the fact cards — the next episode (TV) or the
+ * digital release (movies). `badge` is the timing/status pill, kept separate
+ * from the `tags` row (episode type, etc.). Returns null when there's nothing.
+ */
+function buildAnchorCard(opts) {
+  const card = document.createElement('div');
+  card.className = 'detail-anchor' + (opts.tone ? ` detail-anchor--${opts.tone}` : '');
+
+  if (opts.icon) {
+    const icon = document.createElement('div');
+    icon.className = 'detail-anchor-icon';
+    icon.textContent = opts.icon;
+    card.appendChild(icon);
+  }
+
+  const main = document.createElement('div');
+  main.className = 'detail-anchor-main';
+
+  const top = document.createElement('div');
+  top.className = 'detail-anchor-top';
+
+  const label = document.createElement('span');
+  label.className = 'detail-anchor-label';
+  label.textContent = opts.label;
+  top.appendChild(label);
+
+  if (opts.badge) {
+    const badge = document.createElement('span');
+    badge.className = 'detail-anchor-badge' + (opts.badgeTone ? ` detail-anchor-badge--${opts.badgeTone}` : '');
+    badge.textContent = opts.badge;
+    top.appendChild(badge);
+  }
+  main.appendChild(top);
+
+  if (opts.title) {
+    const title = document.createElement('div');
+    title.className = 'detail-anchor-title';
+    title.textContent = opts.title;
+    main.appendChild(title);
+  }
+
+  const tags = (opts.tags || []).filter(Boolean);
+  if (opts.sub || tags.length) {
+    const sub = document.createElement('div');
+    sub.className = 'detail-anchor-sub';
+
+    if (opts.sub) {
+      const date = document.createElement('span');
+      date.className = 'detail-anchor-date';
+      date.textContent = opts.sub;
+      sub.appendChild(date);
+    }
+
+    tags.forEach(text => {
+      const tag = document.createElement('span');
+      tag.className = 'detail-anchor-tag';
+      tag.textContent = text;
+      sub.appendChild(tag);
+    });
+
+    main.appendChild(sub);
+  }
+
+  card.appendChild(main);
+  return card;
 }
 
 /**
@@ -2178,46 +2464,6 @@ function buildDetailHeroMedia(d) {
     band.className = 'detail-hero-backdrop detail-hero-backdrop--none';
   }
   return band;
-}
-
-/**
- * Compact labeled grid of headline facts (score, runtime, dates, status…).
- * Used by both the movie and TV detail views. `facts` items: { label, value, cls }.
- */
-function buildQuickFacts(facts) {
-  const list = (facts || []).filter(f => f && f.value);
-  if (!list.length) return null;
-
-  const wrap = document.createElement('div');
-  wrap.className = 'detail-quickfacts';
-
-  list.forEach(f => {
-    const item = document.createElement('div');
-    item.className = 'detail-quickfact' + (f.cls ? ` ${f.cls}` : '');
-
-    const label = document.createElement('span');
-    label.className = 'detail-quickfact-label';
-    label.textContent = f.label;
-
-    let value;
-    if (f.wikiId) {
-      value = document.createElement('a');
-      value.href   = `https://www.wikidata.org/wiki/Special:GoToLinkedPage/enwiki/${encodeURIComponent(f.wikiId)}`;
-      value.target = '_blank';
-      value.rel    = 'noopener noreferrer';
-      value.className = 'detail-quickfact-value detail-quickfact-link';
-    } else {
-      value = document.createElement('span');
-      value.className = 'detail-quickfact-value';
-    }
-    value.textContent = f.value;
-
-    item.appendChild(label);
-    item.appendChild(value);
-    wrap.appendChild(item);
-  });
-
-  return wrap;
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -2419,53 +2665,76 @@ function buildTVDetailContent(d) {
   const body = document.createElement('div');
   body.className = 'detail-body';
 
-  // Facts strip — every headline fact grouped in one place
-  let rtVal = Array.isArray(d.runtime) ? null : (typeof d.runtime === 'number' && d.runtime > 0 ? d.runtime : null);
-  if (!rtVal && d.episodes?.length) {
-    const rts = d.episodes.map(e => e.runtime).filter(r => typeof r === 'number' && r > 0);
-    if (rts.length) rtVal = Math.round(rts.reduce((a, b) => a + b, 0) / rts.length);
-  }
+  // Facts — grouped soft cards, anchored by the next-episode call-out
+  const rtVal = typeof d.runtime === 'number' && d.runtime > 0 ? d.runtime : null;
+  const airsStr = formatAirs(d.airs);
+
+  const factsWrap = document.createElement('div');
+  factsWrap.className = 'detail-facts';
 
   const nextEp = d.episodes?.find(e => e.airstamp && new Date(e.airstamp) > new Date());
-  let nextText = null;
   if (nextEp) {
-    const epCode = `S${String(nextEp.season).padStart(2,'0')}E${String(nextEp.number ?? '?').padStart(2,'0')}`;
-    const epDate = new Date(nextEp.airstamp);
+    const epDate    = new Date(nextEp.airstamp);
+    const epCode    = `S${String(nextEp.season).padStart(2,'0')}E${String(nextEp.number ?? '?').padStart(2,'0')}`;
     const epDateStr = epDate.toLocaleDateString(undefined, { day: '2-digit', month: '2-digit', year: 'numeric' });
     const epTimeStr = epDate.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
-    const epDay = epDate.toLocaleDateString('en-US', { weekday: 'long' }); // always English
-    nextText = `▶ ${epCode} — ${nextEp.name}  ·  ${epDateStr}, ${epDay} at ${epTimeStr}`;
+    const epDay     = epDate.toLocaleDateString('en-US', { weekday: 'long' }); // always English
+    factsWrap.appendChild(buildAnchorCard({
+      icon: '▶', tone: 'next',
+      label: 'Next Episode',
+      badge: relativeDayLabel(epDate), badgeTone: 'next',
+      title: `${epCode}${nextEp.name ? ` — ${nextEp.name}` : ''}`,
+      sub: `${epDateStr}, ${epDay} at ${epTimeStr}`,
+      tags: nextEp.type ? [titleCaseWords(nextEp.type)] : [],
+    }));
   } else if (d.next_air_date) {
-    nextText = `▶ Next episode ${fmtDate(d.next_air_date)}`;
+    const epDate = new Date(`${d.next_air_date}T00:00:00`);
+    factsWrap.appendChild(buildAnchorCard({
+      icon: '▶', tone: 'next',
+      label: 'Next Episode',
+      badge: isNaN(epDate) ? null : relativeDayLabel(epDate), badgeTone: 'next',
+      title: 'Airdate announced',
+      sub: fmtDate(d.next_air_date),
+    }));
   }
-  const airsStr = formatAirs(d.airs);
-  const facts = buildQuickFacts([
-    { label: 'Score',        value: d.vote_average ? `★ ${d.vote_average.toFixed(1)}` + (d.vote_count ? ` (${(d.vote_count).toLocaleString('en-US')} votes)` : '') : null, cls: 'detail-quickfact--score' },
-    { label: 'Status',       value: d.status },
-    { label: 'Ending',       value: d.ending },
-    { label: 'Ep. Runtime',  value: rtVal ? `${rtVal}m / ep` : null },
-    { label: 'Seasons',      value: d.number_of_seasons  > 0 ? String(d.number_of_seasons)  : null },
-    { label: 'Episodes',     value: d.number_of_episodes > 0 ? String(d.number_of_episodes) : null },
-    { label: 'Total Runtime',   value: d.total_runtime },
-    { label: 'First Aired',  value: fmtDate(d.release_date) },
-    { label: 'Last Aired',   value: fmtDate(d.last_air_date) },
-    { label: 'Age Rating',   value: d.age_rating },
-    { label: 'Studio',       value: d.production_companies?.[0]?.name },
-    { label: 'Network',   value: d.network },
-    { label: 'Country',      value: d.origin_country?.length ? d.origin_country.map(fullRegion).join(', ') : null },
-    { label: 'Language',     value: d.original_language ? fullLang(d.original_language) : null },
-    { label: 'Budget',       value: d.budget  > 0 ? `$${(d.budget).toLocaleString('en-US')}`  : null },
-    { label: 'Revenue',      value: d.revenue > 0 ? `$${(d.revenue).toLocaleString('en-US')}` : null },
-    { label: 'Universe',     value: d.universe?.name || null, wikiId: d.universe?.wiki_id || d.universe?.wikidata_id || null },
-    { label: 'Franchise',value: d.main_franchises?.[0]?.name && !d.previous && !d.following? d.main_franchises[0].name: null,wikiId: d.main_franchises?.[0]?.wiki_id || d.main_franchises?.[0]?.wikidata_id || null},
-    { label: 'Airs', value: airsStr },
-    { label: 'Next Episode', value: nextText, cls: 'detail-quickfact--next detail-quickfact--wide' },
-  ]);
-  if (facts) body.appendChild(facts);
 
-  // Based On — source works, linked to Wikidata
-  const basedOnSec = buildBasedOnSection(d);
-  if (basedOnSec) body.appendChild(basedOnSec);
+  const tvSourceFacts = [
+    { label: 'Universe',  value: buildWikiValue(d.universe?.name, d.universe?.wiki_id || d.universe?.wikidata_id) },
+    { label: 'Franchise', value: (d.main_franchises?.[0]?.name && !d.previous && !d.following)
+        ? buildWikiValue(d.main_franchises[0].name, d.main_franchises[0].wiki_id || d.main_franchises[0].wikidata_id)
+        : null },
+    { label: 'Based On',  value: buildBasedOnValue(d.based_on), wide: true },
+  ];
+
+  [
+    buildFactCard('Series Overview', [
+      { label: 'Status',     value: d.status },
+      { label: 'Ending',     value: d.ending },
+      { label: 'Age Rating', value: d.age_rating },
+    ]),
+    buildFactCard('Runtime & Scale', [
+      { label: 'Seasons',       value: d.number_of_seasons  > 0 ? String(d.number_of_seasons)  : null },
+      { label: 'Episodes',      value: d.number_of_episodes > 0 ? String(d.number_of_episodes) : null },
+      { label: 'Ep. Runtime',   value: fmtRuntimeMins(rtVal) },
+      { label: 'Total Runtime', value: fmtRuntimeMins(d.total_runtime) },
+    ]),
+    buildFactCard('Broadcast', [
+      { label: 'First Aired', value: fmtDate(d.release_date) },
+      { label: 'Last Aired',  value: fmtDate(d.last_air_date) },
+      { label: 'Airs',        value: airsStr },
+    ]),
+    buildFactCard('Production', [
+      { label: 'Studio',   value: d.production_companies?.[0]?.name },
+      { label: 'Network',  value: d.network },
+      { label: 'Country',  value: d.origin_country?.length ? d.origin_country.map(fullRegion).join(', ') : null },
+      { label: 'Language', value: d.original_language ? fullLang(d.original_language) : null },
+      { label: 'Budget',   value: d.budget  > 0 ? `$${(d.budget).toLocaleString('en-US')}`  : null },
+      { label: 'Revenue',  value: d.revenue > 0 ? `$${(d.revenue).toLocaleString('en-US')}` : null },
+    ]),
+    buildFactCard('Universe & Source', tvSourceFacts),
+  ].forEach(card => { if (card) factsWrap.appendChild(card); });
+
+  if (factsWrap.children.length) body.appendChild(factsWrap);
 
   // Overview
   if (d.overview) {
@@ -2852,7 +3121,27 @@ function buildGameDetailContent(d) {
     headline.appendChild(tagEl);
   }
 
-  // External links — Official Site, IGDB
+  // Genres, modes & perspectives — matches the movie/TV headline, one row
+  const tagRow = document.createElement('div');
+  tagRow.className = 'detail-genres';
+  (d.genres || []).forEach(g => {
+    if (!g?.name) return;
+    const tag = document.createElement('span');
+    tag.className = 'genre-tag';
+    tag.textContent = g.name;
+    tagRow.appendChild(tag);
+  });
+  [...(d.player_perspectives || []), ...(d.game_modes || [])].forEach(raw => {
+    const label = typeof raw === 'string' ? raw : raw?.name;
+    if (!label) return;
+    const tag = document.createElement('span');
+    tag.className = 'genre-tag';
+    tag.textContent = label;
+    tagRow.appendChild(tag);
+  });
+  if (tagRow.children.length) headline.appendChild(tagRow);
+
+  // External links — Official Site, IGDB, then the game's own links
   const linksRow = document.createElement('div');
   linksRow.className = 'detail-links';
   const addExtLink = (href, label) => {
@@ -2861,8 +3150,13 @@ function buildGameDetailContent(d) {
     a.className = 'detail-ext-link'; a.textContent = label;
     linksRow.appendChild(a);
   };
-  if (d.homepage)  addExtLink(d.homepage, 'Official Site');
-  if (d.igdb_url)  addExtLink(d.igdb_url, 'IGDB');
+  if (d.homepage) addExtLink(d.homepage, 'Official Site');
+  if (d.igdb_url) addExtLink(d.igdb_url, 'IGDB');
+  (d.links || []).forEach(l => {
+    if (!l?.name || !l?.url) return;
+    // IGDB labels Twitter as "Twitter" — display it as "X"
+    addExtLink(l.url, l.name === 'Twitter' ? 'X' : l.name);
+  });
   if (linksRow.children.length) headline.appendChild(linksRow);
 
   hero.appendChild(headline);
@@ -2872,61 +3166,95 @@ function buildGameDetailContent(d) {
   const body = document.createElement('div');
   body.className = 'detail-body';
 
-  // Facts strip
+  // Facts — grouped soft cards
   const languages = Array.isArray(d.original_language) ? d.original_language : [];
-  const facts = buildQuickFacts([
-    { label: 'Score',        value: d.vote_average ? `★ ${d.vote_average.toFixed(1)}` + (d.vote_count ? ` (${fmt(d.vote_count)} votes)` : '') : null, cls: 'detail-quickfact--score' },
-    { label: 'Release Date', value: fmtDate(d.release_date) },
-    { label: 'Status',       value: d.status },
-    { label: 'Game Type',    value: d.game_type },
-    { label: 'Country',      value: d.origin_country?.length ? d.origin_country.map(fullRegion).join(', ') : null },
-    { label: 'Languages',    value: languages.length ? languages.join(', ') : null, cls: 'detail-quickfact--wide' },
-  ]);
-  if (facts) body.appendChild(facts);
+  const engines   = (d.game_engines || []).map(e => e?.name).filter(Boolean);
+  const factsWrap = document.createElement('div');
+  factsWrap.className = 'detail-facts';
 
-  // Player perspectives, game modes & genres — one combined chip row
-  const gameTags = [
-    ...(d.player_perspectives || []),
-    ...(d.game_modes || []),
-    ...(d.genres || []),
-  ];
-
-  if (gameTags.length) {
-    const sec = detailSection('Genres, Modes & Perspectives');
-    sec.appendChild(buildGameChips(gameTags, 'detail-tag-chip'));
-    body.appendChild(sec);
-  }
-
-  // Time to Beat — durations (seconds) for each play style
-  if (d.time_to_beat) {
-    const ttb = buildQuickFacts([
-      { label: 'Normally',   value: fmtDuration(d.time_to_beat.normally) },
-      { label: 'Hastily',    value: fmtDuration(d.time_to_beat.hastily) },
-      { label: 'Completely', value: fmtDuration(d.time_to_beat.completely) },
-    ]);
-    if (ttb) {
-      const sec = detailSection('Time to Beat');
-      sec.appendChild(ttb);
-      body.appendChild(sec);
+  // Franchise — linked entries, joined into one value
+  const franchiseWrap = document.createElement('span');
+  franchiseWrap.className = 'detail-fact-links';
+  (d.franchise || []).filter(f => f?.name).forEach((f, i) => {
+    if (i) {
+      const sep = document.createElement('span');
+      sep.className = 'detail-fact-sep';
+      sep.textContent = '·';
+      franchiseWrap.appendChild(sep);
     }
-  }
+    franchiseWrap.appendChild(f.url
+      ? buildExternalFactLink(f.name, f.url)
+      : document.createTextNode(f.name));
+  });
 
-  // Franchise — linked entries
-  if (d.franchise?.length) {
-    const sec = detailSection('Franchise');
-    const wrap = document.createElement('div');
-    wrap.className = 'detail-linkrow';
-    d.franchise.forEach(f => {
-      if (!f.name) return;
-      const a = document.createElement('a');
-      a.className = 'detail-franchise-chip';
-      a.href = f.url || '#'; a.target = '_blank'; a.rel = 'noopener noreferrer';
-      a.textContent = f.name;
-      wrap.appendChild(a);
-    });
-    sec.appendChild(wrap);
-    body.appendChild(sec);
-  }
+  // Age ratings — organisation + rating pills
+  const ageRatingsWrap = document.createElement('div');
+  ageRatingsWrap.className = 'detail-ageratings';
+  (d.age_ratings || []).forEach(ar => {
+    if (!ar?.organization && !ar?.rating) return;
+    const pill = document.createElement('span');
+    pill.className = 'detail-agerating';
+    const org = document.createElement('span');
+    org.className = 'detail-agerating-org';
+    org.textContent = ar.organization || '';
+    const val = document.createElement('span');
+    val.className = 'detail-agerating-val';
+    val.textContent = ar.rating || '';
+    pill.appendChild(org);
+    pill.appendChild(val);
+    ageRatingsWrap.appendChild(pill);
+  });
+
+  // Platforms — logo + abbreviation chips
+  const platformsWrap = document.createElement('div');
+  platformsWrap.className = 'detail-platform-row';
+  (d.platforms || []).forEach(p => {
+    const chip = document.createElement('span');
+    chip.className = 'detail-platform-chip';
+    if (p.platform_logo) {
+      const img = document.createElement('img');
+      img.src = `${IGDB_LOGO_BASE}${p.platform_logo}.webp`;
+      img.alt = p.abbreviation || '';
+      img.className = 'detail-platform-logo';
+      img.loading = 'lazy';
+      img.onerror = () => img.remove();
+      chip.appendChild(img);
+    }
+    const label = document.createElement('span');
+    label.textContent = p.abbreviation || '';
+    chip.appendChild(label);
+    platformsWrap.appendChild(chip);
+  });
+
+  [
+    buildFactCard('Release & Status', [
+      { label: 'Score',        value: buildScoreValue(d.vote_average, d.vote_count) },
+      { label: 'Release Date', value: fmtDate(d.release_date) },
+      { label: 'Status',       value: d.status },
+      { label: 'Game Type',    value: d.game_type },
+      { label: 'Engines',      value: engines.length ? engines.join(', ') : null },
+    ]),
+    buildFactCard('Origin & Languages', [
+      { label: 'Country',   value: d.origin_country?.length ? d.origin_country.map(fullRegion).join(', ') : null },
+      { label: 'Languages', value: buildLanguageValue(languages) },
+    ]),
+    buildFactCard('Franchise', [
+      { label: 'Part of', value: franchiseWrap.children.length ? franchiseWrap : null, wide: true },
+    ]),
+    buildFactCard('Time to Beat', [
+      { label: 'Normally',   value: fmtDuration(d.time_to_beat?.normally) },
+      { label: 'Hastily',    value: fmtDuration(d.time_to_beat?.hastily) },
+      { label: 'Completely', value: fmtDuration(d.time_to_beat?.completely) },
+    ]),
+    buildFactCard('Age Ratings', [
+      { value: ageRatingsWrap.children.length ? ageRatingsWrap : null, wide: true },
+    ]),
+    buildFactCard('Platforms', [
+      { value: platformsWrap.children.length ? platformsWrap : null, wide: true },
+    ]),
+  ].forEach(card => { if (card) factsWrap.appendChild(card); });
+
+  if (factsWrap.children.length) body.appendChild(factsWrap);
 
   // Overview
   if (d.overview) {
@@ -3049,82 +3377,6 @@ function buildGameDetailContent(d) {
     if (any) { sec.appendChild(row); body.appendChild(sec); }
   }
 
-  // Age ratings
-  if (d.age_ratings?.length) {
-    const sec = detailSection('Age Ratings');
-    const wrap = document.createElement('div');
-    wrap.className = 'detail-ageratings';
-    d.age_ratings.forEach(ar => {
-      if (!ar?.organization && !ar?.rating) return;
-      const pill = document.createElement('span');
-      pill.className = 'detail-agerating';
-      const org = document.createElement('span');
-      org.className = 'detail-agerating-org';
-      org.textContent = ar.organization || '';
-      const val = document.createElement('span');
-      val.className = 'detail-agerating-val';
-      val.textContent = ar.rating || '';
-      pill.appendChild(org);
-      pill.appendChild(val);
-      wrap.appendChild(pill);
-    });
-    sec.appendChild(wrap);
-    body.appendChild(sec);
-  }
-
-  // Platforms
-  if (d.platforms?.length) {
-    const sec = detailSection('Platforms');
-    const wrap = document.createElement('div');
-    wrap.className = 'detail-platform-row';
-    d.platforms.forEach(p => {
-      const chip = document.createElement('span');
-      chip.className = 'detail-platform-chip';
-      if (p.platform_logo) {
-        const img = document.createElement('img');
-        img.src = `${IGDB_LOGO_BASE}${p.platform_logo}.webp`;
-        img.alt = p.abbreviation || '';
-        img.className = 'detail-platform-logo';
-        img.loading = 'lazy';
-        img.onerror = () => img.remove();
-        chip.appendChild(img);
-      }
-      const label = document.createElement('span');
-      label.textContent = p.abbreviation || '';
-      chip.appendChild(label);
-      wrap.appendChild(chip);
-    });
-    sec.appendChild(wrap);
-    body.appendChild(sec);
-  }
-
-  // Game engines
-  if (d.game_engines?.length) {
-    const sec = detailSection('Game Engines');
-    const row = document.createElement('div');
-    row.className = 'detail-engine-row';
-    d.game_engines.forEach(e => {
-      const card = document.createElement('div');
-      card.className = 'detail-engine-card';
-      if (e.image_path) {
-        const img = document.createElement('img');
-        img.src = `${IGDB_LOGO_BASE}${e.image_path}.webp`;
-        img.alt = e.name || '';
-        img.className = 'detail-engine-logo';
-        img.loading = 'lazy';
-        img.onerror = () => img.remove();
-        card.appendChild(img);
-      }
-      const name = document.createElement('div');
-      name.className = 'detail-engine-name';
-      name.textContent = e.name || '';
-      card.appendChild(name);
-      row.appendChild(card);
-    });
-    sec.appendChild(row);
-    body.appendChild(sec);
-  }
-
   // Parent game
   if (d.parent_game?.name) {
     const sec = detailSection('Parent Game');
@@ -3169,24 +3421,6 @@ function buildGameDetailContent(d) {
       a.className = 'detail-store-chip';
       a.href = s.url || '#'; a.target = '_blank'; a.rel = 'noopener noreferrer';
       a.textContent = s.name;
-      wrap.appendChild(a);
-    });
-    sec.appendChild(wrap);
-    body.appendChild(sec);
-  }
-
-  // Links (social / web)
-  if (d.links?.length) {
-    const sec = detailSection('Links');
-    const wrap = document.createElement('div');
-    wrap.className = 'detail-linkrow';
-    d.links.forEach(l => {
-      if (!l.name) return;
-      const a = document.createElement('a');
-      a.className = 'detail-link-chip';
-      a.href = l.url || '#'; a.target = '_blank'; a.rel = 'noopener noreferrer';
-      // IGDB labels Twitter as "Twitter" — display it as "X"
-      a.textContent = l.name === 'Twitter' ? 'X' : l.name;
       wrap.appendChild(a);
     });
     sec.appendChild(wrap);
