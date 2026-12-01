@@ -2807,6 +2807,17 @@ button.cal-chip:hover {
   padding: 2px 7px;
   border-radius: var(--radius-full);
 }
+
+/* Air time for an episode in the calendar list view */
+.cal-list-time {
+  font-size: 0.68rem;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: var(--radius-full);
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
 .cal-type-badge--movie { background: var(--movie-badge); color: #90bfff; }
 .cal-type-badge--tv    { background: var(--tv-badge);    color: #90ffb8; }
 .cal-type-badge--game  { background: #5a2d82;            color: #d4aaff; }

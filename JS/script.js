@@ -1518,27 +1518,20 @@ function buildDetailContent(d) {
   } else {
     const raw = d.expected_on_digital;
     const expDate = raw && raw !== 'Unknown(?)' ? new Date(`${raw}T00:00:00`) : null;
-    const validExp = expDate && !isNaN(expDate);
 
     const relDate = d.release_date ? new Date(`${d.release_date}T00:00:00`) : null;
     const validRel = relDate && !isNaN(relDate);
     const todayMid = new Date(); todayMid.setHours(0, 0, 0, 0);
     const released = validRel && relDate <= todayMid;
 
-    if (validExp) {
+    // Only a still-upcoming date earns a countdown; a stale one falls through to the state below
+    if (expDate && !isNaN(expDate) && expDate >= todayMid) {
       factsWrap.appendChild(buildAnchorCard({
         icon: '⏳', tone: 'pending',
         label: 'Digital Release',
         badge: relativeDayLabel(expDate), badgeTone: 'pending',
         title: 'Expected on digital',
         sub: `${fmtDate(raw) ?? raw}, ${expDate.toLocaleDateString('en-US', { weekday: 'long' })}`,
-      }));
-    } else if (raw) {
-      // A digital release is expected but the date is still unknown
-      factsWrap.appendChild(buildAnchorCard({
-        icon: '⏳', tone: 'pending',
-        label: 'Digital Release', badge: 'TBA', badgeTone: 'pending',
-        title: 'Expected on digital',
       }));
     } else if (released) {
       factsWrap.appendChild(buildAnchorCard({
@@ -1554,6 +1547,13 @@ function buildDetailContent(d) {
         badge: relativeDayLabel(relDate), badgeTone: 'pending',
         title: 'Not out yet',
         sub: `In cinemas ${fmtDate(d.release_date)}`,
+      }));
+    } else if (raw) {
+      // A digital release is expected but the date is still unknown
+      factsWrap.appendChild(buildAnchorCard({
+        icon: '⏳', tone: 'pending',
+        label: 'Digital Release', badge: 'TBA', badgeTone: 'pending',
+        title: 'Expected on digital',
       }));
     }
   }
@@ -2204,15 +2204,17 @@ function fmtRuntimeMins(mins) {
   return `${m ? `${h}h ${m}m` : `${h}h`} (${total.toLocaleString('en-US')} min)`;
 }
 
-/** "Today" / "Tomorrow" / "In 5 days" for a date. */
+/** "Today" / "Tomorrow" / "In 5 days" / "3 days ago" — compared by local calendar day,
+    never by raw millisecond distance (a release later today is still "Today"). */
 function relativeDayLabel(date) {
   const now    = new Date();
   const today  = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const target = new Date(date.getFullYear(), date.getMonth(), date.getDate());
   const days   = Math.round((target - today) / 86400000);
-  if (days <= 0) return 'Today';
-  if (days === 1) return 'Tomorrow';
-  return `In ${days} days`;
+  if (days === 0)  return 'Today';
+  if (days === 1)  return 'Tomorrow';
+  if (days === -1) return 'Yesterday';
+  return days > 1 ? `In ${days} days` : `${-days} days ago`;
 }
 
 /** Title-case a raw episode type ("mid season finale" → "Mid Season Finale", "season_premiere" → "Season Premiere"). */
@@ -2705,7 +2707,10 @@ function buildTVDetailContent(d) {
   const factsWrap = document.createElement('div');
   factsWrap.className = 'detail-facts';
 
-  const nextEp = d.episodes?.find(e => e.airstamp && new Date(e.airstamp) > new Date());
+  // Earliest still-upcoming episode — not just the first one in list order
+  const nextEp = (d.episodes || [])
+    .filter(e => e.airstamp && new Date(e.airstamp) > new Date())
+    .sort((a, b) => new Date(a.airstamp) - new Date(b.airstamp))[0];
   if (nextEp) {
     const epDate    = new Date(nextEp.airstamp);
     const epCode    = `S${String(nextEp.season).padStart(2,'0')}E${String(nextEp.number ?? '?').padStart(2,'0')}`;
@@ -3694,6 +3699,20 @@ function stampKey(stamp) {
   return String(stamp || '').slice(0, 10);
 }
 
+/** Calendar order: by day, then by air time — title breaks exact ties so a shared
+    time slot reads grouped by show instead of interleaved. */
+function compareCalendarItems(a, b) {
+  const dayA = stampKey(a.airstamp);
+  const dayB = stampKey(b.airstamp);
+  if (dayA !== dayB) return dayA.localeCompare(dayB);
+
+  const tA = new Date(a.airstamp).getTime() || 0;
+  const tB = new Date(b.airstamp).getTime() || 0;
+  if (tA !== tB) return tA - tB;
+
+  return String(a.title || '').localeCompare(String(b.title || ''), 'en', { sensitivity: 'base' });
+}
+
 /** Parse a 'YYYY-MM-DD' key into a local Date at midnight. */
 function parseKeyDate(key) {
   const [y, m, d] = key.split('-').map(Number);
@@ -3779,16 +3798,6 @@ function openCalendarItem(item) {
   else if (item.media_type === 'game')  openDetailOverlay(item.id, 'game');
 }
 
-function relativeDayLabel(date) {
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  const diff = Math.round((date - today) / 86400000);
-  if (diff === 0)  return 'Today';
-  if (diff === 1)  return 'Tomorrow';
-  if (diff === -1) return 'Yesterday';
-  return diff > 1 ? `In ${diff} days` : `${-diff} days ago`;
-}
-
 function applyCalendarFilter(items) {
   const q = currentQuery();
   return items.filter(i => {
@@ -3834,6 +3843,8 @@ async function loadCalendar() {
   }
 
   calendarData   = Array.isArray(data) ? data : (Array.isArray(data?.items) ? data.items : []);
+  // Chronological: by day, then by air time — so a day's entries read in the order they happen
+  calendarData.sort(compareCalendarItems);
   calendarLoaded = true;
   calMonthCursor = startOfMonth(new Date());
   renderCalendar();
@@ -3874,7 +3885,6 @@ function renderMonthView(items) {
     byDate.get(k).push(it);
   });
 
-  const typeOrder = { movie: 0, tv: 1, game: 2 };
   const todayKey  = keyFromDate(new Date());
   const gridStart = new Date(y, m, 1 - new Date(y, m, 1).getDay());
 
@@ -3908,7 +3918,7 @@ function renderMonthView(items) {
       const wrap = document.createElement('div');
       wrap.className = 'cal-day-items';
       [...dayItems]
-        .sort((a, b) => (typeOrder[a.media_type] ?? 3) - (typeOrder[b.media_type] ?? 3))
+        .sort(compareCalendarItems)
         .forEach(it => wrap.appendChild(buildCalendarChip(it)));
       cell.appendChild(wrap);
     }
@@ -3951,7 +3961,7 @@ function renderListView(items) {
   const groups = new Map();
   [...items]
     .filter(it => stampKey(it.airstamp) >= todayKey)
-    .sort((a, b) => stampKey(a.airstamp).localeCompare(stampKey(b.airstamp)))
+    .sort(compareCalendarItems)
     .forEach(it => {
       const k = stampKey(it.airstamp);
       if (!groups.has(k)) groups.set(k, []);
@@ -4014,6 +4024,17 @@ function buildCalendarRow(item) {
 
   const meta = document.createElement('div');
   meta.className = 'cal-list-meta';
+
+  // Episodes air at a specific time — surface it in the agenda list
+  if (item.media_type === 'tv' && item.airstamp) {
+    const dt = new Date(item.airstamp);
+    if (!isNaN(dt)) {
+      const time = document.createElement('span');
+      time.className = 'cal-list-time';
+      time.textContent = dt.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+      meta.appendChild(time);
+    }
+  }
 
   const badge = document.createElement('span');
   badge.className = `cal-type-badge cal-type-badge--${item.media_type}`;
@@ -5154,9 +5175,8 @@ function openDayDrawer(dateKey, dayItems) {
     `${relativeDayLabel(dateObj)} · ${dayItems.length} release${dayItems.length === 1 ? '' : 's'}`;
 
   calDayDrawerList.innerHTML = '';
-  const typeOrder = { movie: 0, tv: 1, game: 2 };
   [...dayItems]
-    .sort((a, b) => (typeOrder[a.media_type] ?? 3) - (typeOrder[b.media_type] ?? 3))
+    .sort(compareCalendarItems)
     .forEach(it => calDayDrawerList.appendChild(buildCalendarRow(it)));
 
   show(calDayDrawer);
