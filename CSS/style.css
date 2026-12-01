@@ -1393,15 +1393,14 @@ input {
   border: 1px solid var(--border);
 }
 
+/* The accent is carried by the card border, not a tinted background */
 .detail-anchor--next,
 .detail-anchor--ok {
-  border-color: rgba(93, 230, 153, 0.25);
-  background: linear-gradient(180deg, rgba(93, 230, 153, 0.07), rgba(93, 230, 153, 0.02));
+  border-color: rgba(93, 230, 153, 0.55);
 }
 
 .detail-anchor--pending {
-  border-color: rgba(167, 139, 250, 0.25);
-  background: linear-gradient(180deg, rgba(167, 139, 250, 0.07), rgba(167, 139, 250, 0.02));
+  border-color: rgba(167, 139, 250, 0.55);
 }
 
 .detail-anchor-icon {
@@ -1611,11 +1610,11 @@ input {
 .detail-langs-toggle {
   font-size: 0.82rem;
   font-weight: 600;
-  color: var(--accent);
+  color: var(--text-secondary);
   padding: 0;
   white-space: nowrap;
 }
-.detail-langs-toggle:hover { text-decoration: underline; }
+.detail-langs-toggle:hover { color: var(--text-primary); text-decoration: underline; }
 
 /* ─────────────────────────────────────────────────────────────
    Detail — ratings (external score sources)
@@ -2084,6 +2083,26 @@ a.detail-franchise-name:hover {
   gap: 4px;
 }
 
+/* Episode code + type badge share a row */
+.detail-ep-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.detail-ep-type {
+  font-size: 0.6rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-secondary);
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-full);
+  padding: 1px 7px;
+}
+
 .detail-ep-label {
   font-size: 0.68rem;
   font-weight: 700;
@@ -2113,6 +2132,36 @@ a.detail-franchise-name:hover {
   display: -webkit-box;
   -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
+}
+
+/* ── Widescreen: scale the detail type down a touch (mobile is fine) ── */
+@media (min-width: 1024px) {
+  .detail-anchor-label      { font-size: 0.68rem; }
+  .detail-anchor-badge      { font-size: 0.74rem; }
+  .detail-anchor-title      { font-size: 0.99rem; }
+  .detail-anchor-sub        { font-size: 0.83rem; }
+  .detail-anchor-tag        { font-size: 0.7rem; }
+  .detail-factcard-title    { font-size: 0.72rem; }
+  .detail-fact-label        { font-size: 0.67rem; }
+  .detail-fact-value        { font-size: 0.95rem; }
+  .detail-score-value       { font-size: 1.24rem; }
+  .detail-score-value-votes { font-size: 0.8rem; }
+  .detail-score-source      { font-size: 0.65rem; }
+  .detail-score-count       { font-size: 0.65rem; }
+  .detail-credits-chip      { font-size: 0.78rem; }
+  .detail-langs-toggle      { font-size: 0.76rem; }
+  .detail-agerating,
+  .detail-platform-chip,
+  .detail-agerating-val     { font-size: 0.78rem; }
+  .detail-agerating-org     { font-size: 0.63rem; }
+  .detail-section-title     { font-size: 0.68rem; }
+  .detail-overview          { font-size: 0.85rem; }
+  .detail-keyword-tag       { font-size: 0.66rem; }
+  .detail-ext-link          { font-size: 0.74rem; }
+  .detail-ep-label          { font-size: 0.64rem; }
+  .detail-ep-name           { font-size: 0.82rem; }
+  .detail-ep-meta           { font-size: 0.71rem; }
+  .detail-ep-summary        { font-size: 0.75rem; }
 }
 
 /* Mobile adjustments */

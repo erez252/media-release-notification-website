@@ -1515,20 +1515,47 @@ function buildDetailContent(d) {
       label: 'Digital Release', badge: 'Available', badgeTone: 'ok',
       title: 'Available digitally',
     }));
-  } else if (d.expected_on_digital) {
+  } else {
     const raw = d.expected_on_digital;
-    let sub = null;
-    if (raw !== 'Unknown(?)') {
-      const parsedDate = new Date(`${raw}T00:00:00`);
-      const dayEn = isNaN(parsedDate) ? '' : parsedDate.toLocaleDateString('en-US', { weekday: 'long' });
-      const localDate = fmtDate(raw) ?? raw;
-      sub = dayEn ? `${localDate}, ${dayEn}` : localDate;
+    const expDate = raw && raw !== 'Unknown(?)' ? new Date(`${raw}T00:00:00`) : null;
+    const validExp = expDate && !isNaN(expDate);
+
+    const relDate = d.release_date ? new Date(`${d.release_date}T00:00:00`) : null;
+    const validRel = relDate && !isNaN(relDate);
+    const todayMid = new Date(); todayMid.setHours(0, 0, 0, 0);
+    const released = validRel && relDate <= todayMid;
+
+    if (validExp) {
+      factsWrap.appendChild(buildAnchorCard({
+        icon: '⏳', tone: 'pending',
+        label: 'Digital Release',
+        badge: relativeDayLabel(expDate), badgeTone: 'pending',
+        title: 'Expected on digital',
+        sub: `${fmtDate(raw) ?? raw}, ${expDate.toLocaleDateString('en-US', { weekday: 'long' })}`,
+      }));
+    } else if (raw) {
+      // A digital release is expected but the date is still unknown
+      factsWrap.appendChild(buildAnchorCard({
+        icon: '⏳', tone: 'pending',
+        label: 'Digital Release', badge: 'TBA', badgeTone: 'pending',
+        title: 'Expected on digital',
+      }));
+    } else if (released) {
+      factsWrap.appendChild(buildAnchorCard({
+        icon: '⏳', tone: 'pending',
+        label: 'Digital Release', badge: 'Pending', badgeTone: 'pending',
+        title: 'Not on digital yet',
+        sub: `Released ${fmtDate(d.release_date)} — no digital release yet`,
+      }));
+    } else if (validRel) {
+      factsWrap.appendChild(buildAnchorCard({
+        icon: '⏳', tone: 'pending',
+        label: 'Digital Release',
+        badge: relativeDayLabel(relDate), badgeTone: 'pending',
+        title: 'Not out yet',
+        sub: `In cinemas ${fmtDate(d.release_date)}`,
+      }));
     }
-    factsWrap.appendChild(buildAnchorCard({
-      icon: '⏳', tone: 'pending',
-      label: 'Digital Release', badge: 'Upcoming', badgeTone: 'pending',
-      title: 'Expected on digital', sub,
-    }));
   }
 
   const movieSourceFacts = [
@@ -2188,10 +2215,10 @@ function relativeDayLabel(date) {
   return `In ${days} days`;
 }
 
-/** Title-case a raw episode type ("mid season finale" → "Mid Season Finale"). */
+/** Title-case a raw episode type ("mid season finale" → "Mid Season Finale", "season_premiere" → "Season Premiere"). */
 function titleCaseWords(str) {
   return String(str)
-    .split(/\s+/)
+    .split(/[\s_]+/)
     .filter(Boolean)
     .map(w => w.charAt(0).toUpperCase() + w.slice(1))
     .join(' ');
@@ -2538,7 +2565,13 @@ function buildTVDetailContent(d) {
   };
   const fmtStamp = str => {
     if (!str) return null;
-    try { return new Date(str).toLocaleDateString(undefined, { day: '2-digit', month: '2-digit', year: 'numeric' }); }
+    try {
+      const dt = new Date(str);
+      if (isNaN(dt)) return str;
+      const date = dt.toLocaleDateString(undefined, { day: '2-digit', month: '2-digit', year: 'numeric' });
+      const time = dt.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+      return `${date} ${time}`;
+    }
     catch { return str; }
   };
 
@@ -2918,10 +2951,21 @@ function renderEpisodes(container, allEpisodes, season, fmtStamp, fallbackImg) {
     const info = document.createElement('div');
     info.className = 'detail-ep-info';
 
+    const epHead = document.createElement('div');
+    epHead.className = 'detail-ep-head';
+
     const epLabel = document.createElement('div');
     epLabel.className = 'detail-ep-label';
     epLabel.textContent = `S${String(ep.season).padStart(2,'0')}E${String(ep.number ?? '?').padStart(2,'0')}`;
-    info.appendChild(epLabel);
+    epHead.appendChild(epLabel);
+
+    if (ep.type) {
+      const epType = document.createElement('span');
+      epType.className = 'detail-ep-type';
+      epType.textContent = titleCaseWords(ep.type);
+      epHead.appendChild(epType);
+    }
+    info.appendChild(epHead);
 
     const epName = document.createElement('div');
     epName.className = 'detail-ep-name';
