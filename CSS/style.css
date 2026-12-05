@@ -2394,7 +2394,6 @@ a.detail-franchise-name:hover {
   transition: filter var(--transition);
   user-select: none;
 }
-.detail-spoiler:hover .detail-spoiler-text { filter: blur(5px); }
 .detail-spoiler:focus-visible {
   outline: 2px solid var(--border-focus);
   outline-offset: 3px;
@@ -2412,8 +2411,7 @@ a.detail-franchise-name:hover {
   color: var(--text-secondary);
   pointer-events: none;
 }
-.detail-spoiler--revealed,
-.detail-spoiler--revealed:hover { cursor: default; }
+.detail-spoiler--revealed { cursor: default; }
 .detail-spoiler--revealed .detail-spoiler-text {
   filter: none;
   user-select: text;

@@ -2961,6 +2961,7 @@ function buildTVDetailContent(d) {
     const seasonMeta = document.createElement('div');
     seasonMeta.className = 'detail-season-meta detail-season-meta--collapsed';
     let seasonMetaOpen = false;
+    let spoilersRevealed = false;
 
     const renderSeasonMeta = season => {
       seasonMeta.innerHTML = '';
@@ -3041,10 +3042,12 @@ function buildTVDetailContent(d) {
       if (linkRow.children.length) bodyEl.appendChild(linkRow);
 
       seasonMeta.appendChild(bodyEl);
+
+      // Keep an already-revealed season summary un-blurred across re-renders
+      if (spoilersRevealed) revealAllSpoilers(seasonMeta);
     };
 
     // "Reveal all spoilers" sits at the very top of the section
-    let spoilersRevealed = false;
     const episodeGrid = document.createElement('div');
     episodeGrid.className = 'detail-episode-grid';
     const seasonCards = [];
@@ -3601,8 +3604,10 @@ function buildGameDetailContent(d) {
   });
 
   [
+    buildFactCard('Score', [
+      { value: buildScoreValue(d.vote_average, d.vote_count), wide: true },
+    ]),
     buildFactCard('Release & Status', [
-      { label: 'Score',        value: buildScoreValue(d.vote_average, d.vote_count) },
       { label: 'Release Date', value: fmtDate(d.release_date) },
       { label: 'Status',       value: d.status },
       { label: 'Game Type',    value: d.game_type },
@@ -3641,6 +3646,39 @@ function buildGameDetailContent(d) {
   if (d.storyline) {
     const sec = detailSection('Storyline');
     sec.appendChild(buildSpoilerText(d.storyline, 'detail-overview'));
+    body.appendChild(sec);
+  }
+
+  // Parent game — the game's own series entry, kept up top like movie/TV relations
+  if (d.parent_game?.name) {
+    const sec = detailSection('Parent Game');
+    const wrap = document.createElement('div');
+    wrap.className = 'detail-parent-wrap';
+
+    const row = document.createElement('div');
+    row.className = 'detail-rel-grid';
+    row.appendChild(gameCoverCard({
+      cover: d.parent_game.cover?.image_id,
+      name:  d.parent_game.name,
+    }, fmtDate));
+    wrap.appendChild(row);
+
+    const actions = document.createElement('div');
+    actions.className = 'detail-parent-actions';
+
+    const addBtn = document.createElement('button');
+    addBtn.className = 'btn btn-add';
+    addBtn.innerHTML = `<span class="btn-text">+ Add</span><span class="btn-spinner spinner hidden" aria-hidden="true"></span>`;
+    addBtn.setAttribute('aria-label', `Add ${d.parent_game.name} to watchlist`);
+
+    const feedbackEl = document.createElement('div');
+    addBtn.addEventListener('click', () => handleAdd(d.parent_game.id, 'game', addBtn, feedbackEl));
+
+    actions.appendChild(addBtn);
+    actions.appendChild(feedbackEl);
+    wrap.appendChild(actions);
+
+    sec.appendChild(wrap);
     body.appendChild(sec);
   }
 
@@ -3745,39 +3783,6 @@ function buildGameDetailContent(d) {
     if (any) { sec.appendChild(row); body.appendChild(sec); }
   }
 
-  // Parent game
-  if (d.parent_game?.name) {
-    const sec = detailSection('Parent Game');
-    const wrap = document.createElement('div');
-    wrap.className = 'detail-parent-wrap';
-
-    const row = document.createElement('div');
-    row.className = 'detail-rel-grid';
-    row.appendChild(gameCoverCard({
-      cover: d.parent_game.cover?.image_id,
-      name:  d.parent_game.name,
-    }, fmtDate));
-    wrap.appendChild(row);
-
-    const actions = document.createElement('div');
-    actions.className = 'detail-parent-actions';
-
-    const addBtn = document.createElement('button');
-    addBtn.className = 'btn btn-add';
-    addBtn.innerHTML = `<span class="btn-text">+ Add</span><span class="btn-spinner spinner hidden" aria-hidden="true"></span>`;
-    addBtn.setAttribute('aria-label', `Add ${d.parent_game.name} to watchlist`);
-
-    const feedbackEl = document.createElement('div');
-    addBtn.addEventListener('click', () => handleAdd(d.parent_game.id, 'game', addBtn, feedbackEl));
-
-    actions.appendChild(addBtn);
-    actions.appendChild(feedbackEl);
-    wrap.appendChild(actions);
-
-    sec.appendChild(wrap);
-    body.appendChild(sec);
-  }
-
   // Stores
   if (d.stores?.length) {
     const sec = detailSection('Stores');
@@ -3800,6 +3805,7 @@ function buildGameDetailContent(d) {
     { key: 'bundles',    label: 'Bundles' },
     { key: 'dlcs',       label: 'DLCs' },
     { key: 'expansions', label: 'Expansions' },
+    { key: 'updates',    label: 'Updates' },
     { key: 'ports',      label: 'Ports' },
     { key: 'remakes',    label: 'Remakes' },
     { key: 'remasters',  label: 'Remasters' },
