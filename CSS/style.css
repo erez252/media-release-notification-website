@@ -1286,6 +1286,32 @@ input {
   color: var(--text-muted);
 }
 
+/* Section header row — title on the left, collapse toggle flush opposite it */
+.detail-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.detail-section-toggle {
+  flex-shrink: 0;
+  font-size: 0.78rem;
+  font-weight: 700;
+  line-height: 1;
+  padding: 3px 8px;
+  border-radius: var(--radius-sm);
+  color: var(--text-muted);
+  transition: color var(--transition), background var(--transition);
+}
+.detail-section-toggle:hover {
+  color: var(--text-primary);
+  background: rgba(255, 255, 255, 0.07);
+}
+
+/* Collapsing hides every child except the header row itself */
+.detail-section--collapsed > *:not(.detail-section-head) { display: none; }
+
 .detail-overview {
   font-size: 0.9rem;
   line-height: 1.65;
@@ -1625,6 +1651,34 @@ input {
   gap: 10px;
 }
 
+/* Combined average across every score source (normalised to /10) */
+.detail-score-avg {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.detail-score-avg-label {
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+}
+
+.detail-score-avg-value {
+  font-size: 1.5rem;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--text-primary);
+}
+
+.detail-score-avg-note {
+  font-size: 0.68rem;
+  color: var(--text-muted);
+}
+
 .detail-score-card {
   display: flex;
   flex-direction: column;
@@ -1636,6 +1690,55 @@ input {
   background: var(--bg-card);
   border: 1px solid var(--border);
 }
+
+/* A rating card that links out to its source */
+.detail-score-card--linked {
+  cursor: pointer;
+  color: inherit;
+  text-decoration: none;
+  transition: border-color var(--transition), background var(--transition);
+}
+.detail-score-card--linked:hover {
+  border-color: rgba(255, 255, 255, 0.22);
+  background: var(--bg-card-hover);
+}
+
+/* ─────────────────────────────────────────────────────────────
+   Detail — sentiments (good / bad review phrases)
+───────────────────────────────────────────────────────────── */
+.detail-sentiment-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.detail-sentiment-label {
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.detail-sentiment-group--good .detail-sentiment-label { color: #5de699; }
+.detail-sentiment-group--bad  .detail-sentiment-label { color: #ff6b73; }
+
+.detail-sentiment-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.detail-sentiment-chip {
+  max-width: 340px;
+  font-size: 0.78rem;
+  line-height: 1.4;
+  padding: 6px 10px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: var(--bg-card);
+  color: var(--text-secondary);
+}
+.detail-sentiment-chip--good { border-color: rgba(93, 230, 153, 0.35); }
+.detail-sentiment-chip--bad  { border-color: rgba(229, 9, 20, 0.35); }
 
 .detail-score-head {
   display: flex;
@@ -1810,19 +1913,6 @@ input {
   gap: 20px;
 }
 
-.detail-saga-body--collapsed {
-  display: none !important;
-}
-
-.detail-saga-toggle {
-  align-self: flex-start;
-  font-size: 0.78rem;
-  color: var(--text-secondary);
-  padding: 0.2rem 0;
-  margin-bottom: 2px;
-}
-.detail-saga-toggle:hover { color: var(--text-primary); }
-
 .detail-franchise-head {
   display: flex;
   align-items: center;
@@ -1936,6 +2026,20 @@ a.detail-franchise-name:hover {
   text-align: center;
 }
 
+/* A cast/director card that links to the person's TMDB page */
+.detail-cast-card--linked {
+  cursor: pointer;
+  color: inherit;
+  text-decoration: none;
+  transition: opacity var(--transition);
+}
+.detail-cast-card--linked:hover {
+  opacity: 0.8;
+}
+.detail-cast-card--linked:hover .detail-cast-name {
+  text-decoration: underline;
+}
+
 .detail-cast-photo {
   width: 80px;
   height: 80px;
@@ -2002,6 +2106,139 @@ a.detail-franchise-name:hover {
   gap: 6px;
 }
 
+/* Season selector cards (driven by seasons_data) */
+.detail-season-cards {
+  display: flex;
+  gap: 10px;
+  overflow-x: auto;
+  padding-bottom: 8px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
+}
+.detail-season-card {
+  flex: 0 0 auto;
+  width: 124px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg-card);
+  color: var(--text-secondary);
+  text-align: left;
+  transition: border-color var(--transition), background var(--transition);
+}
+.detail-season-card:hover {
+  border-color: rgba(255, 255, 255, 0.16);
+  background: var(--bg-card-hover);
+}
+.detail-season-card--active {
+  border-color: var(--accent);
+  background: var(--accent-dim);
+  color: var(--text-primary);
+}
+.detail-season-card-img {
+  width: 100%;
+  aspect-ratio: 2 / 3;
+  object-fit: cover;
+  border-radius: var(--radius-sm);
+  background: rgba(255, 255, 255, 0.04);
+}
+/* Season posters start blurred (spoiler guard) — revealed on select / reveal-all */
+.detail-season-card-img--spoiler {
+  filter: blur(9px);
+  transition: filter var(--transition);
+}
+.detail-season-card--revealed .detail-season-card-img--spoiler { filter: none; }
+.detail-season-card-name {
+  font-size: 0.74rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.detail-season-card-count {
+  font-size: 0.68rem;
+  color: var(--text-muted);
+}
+
+/* Per-season detail panel — collapsed to the title + rating line by default */
+.detail-season-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+}
+.detail-season-meta:empty { display: none; }
+.detail-season-meta-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+}
+.detail-season-meta-head:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 3px;
+  border-radius: var(--radius-sm);
+}
+.detail-season-meta-title {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+.detail-season-meta-rating {
+  flex-shrink: 0;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: #ffd166;
+}
+.detail-season-meta-toggle {
+  flex-shrink: 0;
+  font-size: 0.78rem;
+  font-weight: 700;
+  line-height: 1;
+  padding: 3px 7px;
+  border-radius: var(--radius-sm);
+  color: var(--text-muted);
+  transition: color var(--transition), background var(--transition);
+}
+.detail-season-meta-toggle:hover {
+  color: var(--text-primary);
+  background: rgba(255, 255, 255, 0.07);
+}
+.detail-season-meta-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.detail-season-meta--collapsed .detail-season-meta-body { display: none; }
+.detail-season-meta-facts {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+.detail-season-meta-overview {
+  font-size: 0.85rem;
+  line-height: 1.6;
+  color: var(--text-secondary);
+}
+.detail-season-meta-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+/* Sentiments block (inside Ratings) — its chips sit inside a blurred spoiler */
+.detail-sentiments .detail-spoiler-text {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
 /* ─────────────────────────────────────────────────────────────
    TV Detail — Episodes
 ───────────────────────────────────────────────────────────── */
@@ -2015,19 +2252,6 @@ a.detail-franchise-name:hover {
   scrollbar-width: thin;
   scrollbar-color: var(--border) transparent;
 }
-
-.detail-episode-grid--collapsed {
-  display: none !important;
-}
-
-.detail-ep-toggle {
-  align-self: flex-start;
-  font-size: 0.82rem;
-  color: var(--text-secondary);
-  padding: 0.3rem 0;
-  margin-bottom: 4px;
-}
-.detail-ep-toggle:hover { color: var(--text-primary); }
 
 .detail-episode-card {
   flex: 0 0 auto;
@@ -2127,12 +2351,74 @@ a.detail-franchise-name:hover {
   font-size: 0.8rem;
   color: var(--text-secondary);
   line-height: 1.5;
+}
+/* The clamped body lives on the inner spoiler text */
+.detail-ep-summary .detail-spoiler-text {
   margin-top: 4px;
   overflow: hidden;
   display: -webkit-box;
   -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
 }
+
+/* Episode external links (Trakt / TMDB / IMDb / TVDB) */
+.detail-ep-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+.detail-ep-links .detail-ext-link {
+  font-size: 0.68rem;
+  padding: 2px 8px;
+}
+
+/* "Reveal all summaries" action above the episode grid */
+.detail-ep-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+.detail-ep-reveal-all {
+  font-size: 0.74rem;
+  padding: 0.35rem 0.8rem;
+}
+
+/* ── Spoiler guard — text stays blurred until the viewer opts in ── */
+.detail-spoiler {
+  position: relative;
+  cursor: pointer;
+  border-radius: var(--radius-sm);
+}
+.detail-spoiler-text {
+  filter: blur(7px);
+  transition: filter var(--transition);
+  user-select: none;
+}
+.detail-spoiler:hover .detail-spoiler-text { filter: blur(5px); }
+.detail-spoiler:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 3px;
+}
+.detail-spoiler-hint {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+  pointer-events: none;
+}
+.detail-spoiler--revealed,
+.detail-spoiler--revealed:hover { cursor: default; }
+.detail-spoiler--revealed .detail-spoiler-text {
+  filter: none;
+  user-select: text;
+}
+.detail-spoiler--revealed .detail-spoiler-hint { display: none; }
 
 /* ── Widescreen: scale the detail type down a touch (mobile is fine) ── */
 @media (min-width: 1024px) {

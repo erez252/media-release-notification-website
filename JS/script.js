@@ -1594,14 +1594,11 @@ function buildDetailContent(d) {
   // Overview
   if (d.overview) {
     const sec = detailSection('Overview');
-    const p = document.createElement('p');
-    p.className = 'detail-overview';
-    p.textContent = d.overview;
-    sec.appendChild(p);
+    sec.appendChild(buildSpoilerText(d.overview, 'detail-overview'));
     body.appendChild(sec);
   }
   
-  // Ratings — external scores (Metacritic, Rotten Tomatoes, …)
+  // Ratings — external scores (Metacritic, Rotten Tomatoes, …) + Sentiments
   const scoresSec = buildScoresSection(d);
   if (scoresSec) body.appendChild(scoresSec);
 
@@ -1695,6 +1692,19 @@ function buildCastDirectorsSection(d) {
 
   const sec = detailSection(hasDirectors ? 'Directors & Cast' : 'Cast');
 
+  /** Cast/director card — links to the person's TMDB page when we have an id. */
+  const makePersonCard = member => {
+    const card = document.createElement(member.id ? 'a' : 'div');
+    card.className = 'detail-cast-card';
+    if (member.id) {
+      card.href = `https://www.themoviedb.org/person/${member.id}`;
+      card.target = '_blank';
+      card.rel = 'noopener noreferrer';
+      card.classList.add('detail-cast-card--linked');
+    }
+    return card;
+  };
+
   if (hasDirectors) {
     const dirLabel = document.createElement('div');
     dirLabel.className = 'detail-section-sub-label';
@@ -1704,8 +1714,7 @@ function buildCastDirectorsSection(d) {
     const dirRow = document.createElement('div');
     dirRow.className = 'detail-cast-row';
     d.directors.forEach(member => {
-      const card = document.createElement('div');
-      card.className = 'detail-cast-card';
+      const card = makePersonCard(member);
       if (member.profile_path) {
         const img = document.createElement('img');
         img.src = `${TMDB_PROFILE_BASE}${member.profile_path}`;
@@ -1744,8 +1753,7 @@ function buildCastDirectorsSection(d) {
     const castRow = document.createElement('div');
     castRow.className = 'detail-cast-row';
     d.cast.forEach(member => {
-      const card = document.createElement('div');
-      card.className = 'detail-cast-card';
+      const card = makePersonCard(member);
       if (member.profile_path) {
         const img = document.createElement('img');
         img.src = `${TMDB_PROFILE_BASE}${member.profile_path}`;
@@ -1841,15 +1849,72 @@ function buildVideosSection(d) {
   return sec;
 }
 
-/** Helper: create a section with a heading */
+/** Helper: create a section with a heading and a collapse toggle sitting opposite it. */
 function detailSection(title) {
   const sec = document.createElement('div');
   sec.className = 'detail-section';
+
+  const head = document.createElement('div');
+  head.className = 'detail-section-head';
+
   const h = document.createElement('h3');
   h.className = 'detail-section-title';
   h.textContent = title;
-  sec.appendChild(h);
+  head.appendChild(h);
+
+  const toggle = document.createElement('button');
+  toggle.type = 'button';
+  toggle.className = 'detail-section-toggle';
+  toggle.setAttribute('aria-expanded', 'true');
+  toggle.setAttribute('aria-label', `Collapse ${title}`);
+  toggle.textContent = '▴';
+  toggle.addEventListener('click', () => {
+    const collapsed = sec.classList.toggle('detail-section--collapsed');
+    toggle.setAttribute('aria-expanded', String(!collapsed));
+    toggle.setAttribute('aria-label', `${collapsed ? 'Expand' : 'Collapse'} ${title}`);
+    toggle.textContent = collapsed ? '▾' : '▴';
+  });
+  head.appendChild(toggle);
+
+  sec.appendChild(head);
   return sec;
+}
+
+/** Blurred container that reveals on click. Append content to the returned `body`. */
+function buildSpoilerBlock(extraClass) {
+  const wrap = document.createElement('div');
+  wrap.className = 'detail-spoiler' + (extraClass ? ` ${extraClass}` : '');
+  wrap.tabIndex = 0;
+  wrap.setAttribute('role', 'button');
+
+  const body = document.createElement('div');
+  body.className = 'detail-spoiler-text';
+  wrap.appendChild(body);
+
+  const hint = document.createElement('span');
+  hint.className = 'detail-spoiler-hint';
+  hint.textContent = 'Tap to reveal';
+  wrap.appendChild(hint);
+
+  const reveal = () => wrap.classList.add('detail-spoiler--revealed');
+  wrap.addEventListener('click', reveal);
+  wrap.addEventListener('keydown', e => {
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); reveal(); }
+  });
+
+  return { wrap, body };
+}
+
+/** A text block that stays blurred until clicked — a light spoiler guard. */
+function buildSpoilerText(text, extraClass) {
+  const { wrap, body } = buildSpoilerBlock(extraClass);
+  body.textContent = text;
+  return wrap;
+}
+
+/** Reveal every spoiler block inside a container (used by "Show all summaries"). */
+function revealAllSpoilers(container) {
+  container.querySelectorAll('.detail-spoiler').forEach(el => el.classList.add('detail-spoiler--revealed'));
 }
 
 /** Append a small "label + source link" credit line to a detail section. */
@@ -1940,18 +2005,59 @@ function scoreToPercent(raw) {
   return null;
 }
 
-/** Ratings — one card per external score source (Metacritic, RT, …). */
+/** Trakt ratings come back as long floats (e.g. 7.113743305206299) — keep one decimal. */
+function fmtRating(v) {
+  const n = Number(v);
+  return Number.isFinite(n) ? n.toFixed(1) : String(v ?? '');
+}
+
+/** Ratings — external score cards plus a blurred "Sentiments" block. */
 function buildScoresSection(d) {
   const scores = (d.scores || []).filter(s => s && (s.score || s.source));
-  if (!scores.length) return null;
+  const sentiments = buildSentimentsBlock(d);
+  if (!scores.length && !sentiments) return null;
 
   const sec = detailSection('Ratings');
+
+  // Combined average — every source normalised to a score out of 10
+  const avgParts = scores.map(s => scoreToPercent(s.score)).filter(v => v !== null);
+  if (avgParts.length) {
+    const avg = avgParts.reduce((a, b) => a + b, 0) / avgParts.length;
+    const summary = document.createElement('div');
+    summary.className = 'detail-score-avg';
+
+    const label = document.createElement('span');
+    label.className = 'detail-score-avg-label';
+    label.textContent = 'Average';
+    summary.appendChild(label);
+
+    const value = document.createElement('span');
+    value.className = 'detail-score-avg-value';
+    value.textContent = `${(avg / 10).toFixed(1)}/10`;
+    summary.appendChild(value);
+
+    const note = document.createElement('span');
+    note.className = 'detail-score-avg-note';
+    note.textContent = `across ${avgParts.length} source${avgParts.length === 1 ? '' : 's'}`;
+    summary.appendChild(note);
+
+    sec.appendChild(summary);
+  }
+
   const row = document.createElement('div');
   row.className = 'detail-score-row';
 
   scores.forEach(s => {
-    const card = document.createElement('div');
+    // A source with a "link" opens it in a new tab when the card is clicked
+    const card = document.createElement(s.link ? 'a' : 'div');
     card.className = 'detail-score-card';
+    if (s.link) {
+      card.href = s.link;
+      card.target = '_blank';
+      card.rel = 'noopener noreferrer';
+      card.classList.add('detail-score-card--linked');
+      card.title = `Open ${s.source || 'source'}`;
+    }
 
     const head = document.createElement('div');
     head.className = 'detail-score-head';
@@ -2010,13 +2116,71 @@ function buildScoresSection(d) {
       const label = s.review_count === 1 || /s$/.test(unit) ? unit : `${unit}s`;
       count.textContent = `${fmt(s.review_count) || s.review_count} ${label}`;
       card.appendChild(count);
+    } else if (s.review_count_unit) {
+      // No count to show, but the source still tells us the unit
+      const unit = document.createElement('span');
+      unit.className = 'detail-score-count';
+      const text = String(s.review_count_unit);
+      unit.textContent = text.charAt(0).toUpperCase() + text.slice(1);
+      card.appendChild(unit);
     }
 
     row.appendChild(card);
   });
 
   sec.appendChild(row);
+
+  // Sentiments live inside Ratings, blurred until the viewer opts in
+  if (sentiments) {
+    const sub = document.createElement('div');
+    sub.className = 'detail-section-sub-label';
+    sub.textContent = 'Sentiments';
+    sec.appendChild(sub);
+    sec.appendChild(sentiments);
+  }
+
   return sec;
+}
+
+/** Good/bad reviewer phrases as a blurred spoiler block (used inside Ratings). */
+function buildSentimentsBlock(d) {
+  const s = d.sentiments;
+  if (!s || typeof s !== 'object') return null;
+
+  const group = (list, tone, title) => {
+    const items = (Array.isArray(list) ? list : [])
+      .map(x => (typeof x === 'string' ? x : x?.sentiment))
+      .filter(Boolean);
+    if (!items.length) return null;
+
+    const wrap = document.createElement('div');
+    wrap.className = `detail-sentiment-group detail-sentiment-group--${tone}`;
+
+    const label = document.createElement('div');
+    label.className = 'detail-sentiment-label';
+    label.textContent = title;
+    wrap.appendChild(label);
+
+    const chips = document.createElement('div');
+    chips.className = 'detail-sentiment-chips';
+    items.forEach(text => {
+      const chip = document.createElement('span');
+      chip.className = `detail-sentiment-chip detail-sentiment-chip--${tone}`;
+      chip.textContent = text;
+      chips.appendChild(chip);
+    });
+    wrap.appendChild(chips);
+    return wrap;
+  };
+
+  const good = group(s.good, 'good', 'Good');
+  const bad  = group(s.bad,  'bad',  'Bad');
+  if (!good && !bad) return null;
+
+  const { wrap, body } = buildSpoilerBlock('detail-sentiments');
+  if (good) body.appendChild(good);
+  if (bad)  body.appendChild(bad);
+  return wrap;
 }
 
 /** A single previous/following poster card. */
@@ -2116,22 +2280,9 @@ function buildSeriesFranchiseSection(d) {
 
   const sec = detailSection('Series & Franchises');
 
-  // Collapsible toggle — expanded by default
-  const toggleBtn = document.createElement('button');
-  toggleBtn.className = 'btn btn-ghost detail-saga-toggle';
-  toggleBtn.textContent = 'Hide ▴';
-  let sagaExpanded = true;
-
+  // Section-level collapse is handled by the shared header toggle
   const sagaBody = document.createElement('div');
   sagaBody.className = 'detail-saga-body';
-
-  toggleBtn.addEventListener('click', () => {
-    sagaExpanded = !sagaExpanded;
-    sagaBody.classList.toggle('detail-saga-body--collapsed', !sagaExpanded);
-    toggleBtn.textContent = sagaExpanded ? 'Hide ▴' : 'Show ▾';
-  });
-
-  sec.appendChild(toggleBtn);
   sec.appendChild(sagaBody);
 
   // Text banner (main franchise with no pair)
@@ -2777,79 +2928,230 @@ function buildTVDetailContent(d) {
   // Overview
   if (d.overview) {
     const sec = detailSection('Overview');
-    const p = document.createElement('p');
-    p.className = 'detail-overview';
-    p.textContent = d.overview;
-    sec.appendChild(p);
+    sec.appendChild(buildSpoilerText(d.overview, 'detail-overview'));
     body.appendChild(sec);
   }
   
-    // Episodes — grouped by season, cached, season selector pills
-  if (d.episodes?.length) {
+    // Episodes — merged with seasons_data (season cards act as the selector)
+  const epSeasons = [...new Set((d.episodes || []).map(e => e.season))].sort((a, b) => a - b);
+  const seasonsData = (Array.isArray(d.seasons_data) ? d.seasons_data : [])
+    .filter(s => s && s.number !== undefined && s.number !== null);
+
+  if (d.episodes?.length || seasonsData.length) {
     const sec = detailSection('Episodes');
 
-    const seasons = [...new Set(d.episodes.map(e => e.season))].sort((a, b) => a - b);
-    const activeSeason = defaultSeason(d.episodes, d.status);
+    const seasonByNumber = new Map(seasonsData.map(s => [Number(s.number), s]));
+    const seasonNumbers  = seasonsData.length ? seasonsData.map(s => Number(s.number)) : epSeasons;
+    const def            = defaultSeason(d.episodes, d.status);
+    const activeSeason   = seasonNumbers.includes(def) ? def : seasonNumbers[0];
+
     // Used as the thumbnail for episodes without their own image
     const epFallback = d.backdrop_path
       ? `${TMDB_BACKDROP_BASE}${d.backdrop_path}`
       : (d.poster_path ? `${TMDB_POSTER_DETAIL}${d.poster_path}` : null);
 
-    // Season selector
-    const seasonNav = document.createElement('div');
-    seasonNav.className = 'detail-season-nav';
-    const seasonLabel = document.createElement('span');
-    seasonLabel.className = 'detail-season-label';
-    seasonLabel.textContent = 'Season:';
-    seasonNav.appendChild(seasonLabel);
-    const pillGroup = document.createElement('div');
-    pillGroup.className = 'detail-season-pills';
-    seasons.forEach(s => {
-      const btn = document.createElement('button');
-      btn.className = `pill${s === activeSeason ? ' active' : ''}`;
-      btn.textContent = s;
-      btn.dataset.season = s;
-      btn.addEventListener('click', () => {
-        pillGroup.querySelectorAll('.pill').forEach(p => p.classList.remove('active'));
-        btn.classList.add('active');
+    // Normalise a possibly protocol-less image url from seasons_data
+    const seasonImg = raw => {
+      const u = Array.isArray(raw) ? raw[0] : raw;
+      if (!u) return null;
+      return /^https?:\/\//i.test(u) ? u : `https://${String(u).replace(/^\/+/, '')}`;
+    };
+
+    // Season meta — collapsed by default to just the title + rating line
+    const seasonMeta = document.createElement('div');
+    seasonMeta.className = 'detail-season-meta detail-season-meta--collapsed';
+    let seasonMetaOpen = false;
+
+    const renderSeasonMeta = season => {
+      seasonMeta.innerHTML = '';
+      seasonMeta.classList.toggle('detail-season-meta--collapsed', !seasonMetaOpen);
+      if (!season) return;
+
+      const head = document.createElement('div');
+      head.className = 'detail-season-meta-head';
+      head.tabIndex = 0;
+      head.setAttribute('role', 'button');
+
+      const titleEl = document.createElement('div');
+      titleEl.className = 'detail-season-meta-title';
+      titleEl.textContent = season.title
+        ? `Season ${season.number} — ${season.title}`
+        : `Season ${season.number}`;
+      head.appendChild(titleEl);
+
+      if (season.rating !== undefined && season.rating !== null) {
+        const rating = document.createElement('span');
+        rating.className = 'detail-season-meta-rating';
+        rating.textContent = `★ ${fmtRating(season.rating)}`;
+        head.appendChild(rating);
+      }
+
+      const toggle = document.createElement('button');
+      toggle.type = 'button';
+      toggle.className = 'detail-season-meta-toggle';
+      toggle.setAttribute('aria-expanded', String(seasonMetaOpen));
+      toggle.setAttribute('aria-label', `${seasonMetaOpen ? 'Collapse' : 'Expand'} season details`);
+      toggle.textContent = seasonMetaOpen ? '▴' : '▾';
+      head.appendChild(toggle);
+
+      const toggleOpen = () => { seasonMetaOpen = !seasonMetaOpen; renderSeasonMeta(season); };
+      head.addEventListener('click', toggleOpen);
+      head.addEventListener('keydown', e => {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleOpen(); }
       });
-      pillGroup.appendChild(btn);
-    });
-    seasonNav.appendChild(pillGroup);
-    sec.appendChild(seasonNav);
+      seasonMeta.appendChild(head);
 
-    // Toggle button to collapse/expand episodes — expanded by default
-    const toggleBtn = document.createElement('button');
-    toggleBtn.className = 'btn btn-ghost detail-ep-toggle';
-    toggleBtn.textContent = 'Hide episodes ▴';
-    let epExpanded = true;
+      // Body — hidden while collapsed
+      const bodyEl = document.createElement('div');
+      bodyEl.className = 'detail-season-meta-body';
 
-    // Episode grid container — rendered and expanded by default
+      const facts = [];
+      if (season.aired_episodes !== undefined && season.aired_episodes !== null) {
+        facts.push((season.episode_count !== undefined && season.episode_count !== null)
+          ? `${season.aired_episodes}/${season.episode_count} episodes aired`
+          : `${season.aired_episodes} episodes aired`);
+      }
+      if (season.first_aired) facts.push(`First aired ${fmtStamp(season.first_aired)}`);
+      if (season.network)    facts.push(season.network);
+      if (season.total_runtime) facts.push(fmtRuntimeMins(season.total_runtime));
+      if (facts.length) {
+        const meta = document.createElement('div');
+        meta.className = 'detail-season-meta-facts';
+        meta.textContent = facts.join('  ·  ');
+        bodyEl.appendChild(meta);
+      }
+
+      if (season.overview) {
+        bodyEl.appendChild(buildSpoilerText(season.overview, 'detail-season-meta-overview'));
+      }
+
+      // Platform links for the season
+      const ids  = season.ids || {};
+      const linkRow = document.createElement('div');
+      linkRow.className = 'detail-season-meta-links';
+      const addLink = (label, url) => {
+        const a = document.createElement('a');
+        a.href = url; a.target = '_blank'; a.rel = 'noopener noreferrer';
+        a.className = 'detail-ext-link'; a.textContent = label;
+        linkRow.appendChild(a);
+      };
+      if (d.id)    addLink('TMDB',  `https://www.themoviedb.org/tv/${d.id}/season/${season.number}`);
+      if (ids.trakt) addLink('Trakt', `https://trakt.tv/seasons/${ids.trakt}`);
+      if (ids.tvdb)  addLink('TVDB',  `https://www.thetvdb.com/?tab=season&id=${ids.tvdb}`);
+      if (linkRow.children.length) bodyEl.appendChild(linkRow);
+
+      seasonMeta.appendChild(bodyEl);
+    };
+
+    // "Reveal all spoilers" sits at the very top of the section
+    let spoilersRevealed = false;
     const episodeGrid = document.createElement('div');
     episodeGrid.className = 'detail-episode-grid';
-    renderEpisodes(episodeGrid, d.episodes, activeSeason, fmtStamp, epFallback);
+    const seasonCards = [];
 
-    toggleBtn.addEventListener('click', () => {
-      epExpanded = !epExpanded;
-      episodeGrid.classList.toggle('detail-episode-grid--collapsed', !epExpanded);
-      toggleBtn.textContent = epExpanded ? 'Hide episodes ▴' : 'Show episodes ▾';
+    const actions = document.createElement('div');
+    actions.className = 'detail-ep-actions';
+    const revealAllBtn = document.createElement('button');
+    revealAllBtn.type = 'button';
+    revealAllBtn.className = 'btn btn-secondary detail-ep-reveal-all';
+    revealAllBtn.textContent = 'Reveal all spoilers';
+    revealAllBtn.addEventListener('click', () => {
+      spoilersRevealed = true;
+      revealAllSpoilers(sec);
+      seasonCards.forEach(c => c.classList.add('detail-season-card--revealed'));
     });
+    actions.appendChild(revealAllBtn);
+    sec.appendChild(actions);
 
-    // Wire season pills to re-render into the grid
-    pillGroup.querySelectorAll('.pill').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const s = Number(btn.dataset.season);
-        renderEpisodes(episodeGrid, d.episodes, s, fmtStamp, epFallback);
+    const renderGrid = number => {
+      renderEpisodes(episodeGrid, d.episodes || [], number, fmtStamp, epFallback, d.id);
+      if (spoilersRevealed) revealAllSpoilers(episodeGrid);
+    };
+    renderGrid(activeSeason);
+    renderSeasonMeta(seasonByNumber.get(activeSeason) || null);
+
+    const selectSeason = number => {
+      renderGrid(number);
+      renderSeasonMeta(seasonByNumber.get(number) || null);
+      seasonCards.forEach(c => c.classList.toggle('detail-season-card--active', Number(c.dataset.season) === number));
+    };
+
+    // Season selector — season cards when we have metadata, pills otherwise
+    if (seasonsData.length) {
+      const cards = document.createElement('div');
+      cards.className = 'detail-season-cards';
+      seasonNumbers.forEach(num => {
+        const s = seasonByNumber.get(num) || {};
+
+        const card = document.createElement('button');
+        card.type = 'button';
+        card.className = 'detail-season-card' + (num === activeSeason ? ' detail-season-card--active' : '');
+        card.dataset.season = num;
+
+        const thumb = seasonImg(s.images?.poster) || seasonImg(s.images?.thumb);
+        if (thumb) {
+          const img = document.createElement('img');
+          img.className = 'detail-season-card-img detail-season-card-img--spoiler';
+          img.src = thumb;
+          img.alt = `Season ${num}`;
+          img.loading = 'lazy';
+          img.onerror = () => img.remove();
+          card.appendChild(img);
+        }
+
+        const name = document.createElement('span');
+        name.className = 'detail-season-card-name';
+        name.textContent = (s.title && s.title !== `Season ${num}`) ? `${num} · ${s.title}` : `Season ${num}`;
+        card.appendChild(name);
+
+        if (s.episode_count !== undefined && s.episode_count !== null) {
+          const count = document.createElement('span');
+          count.className = 'detail-season-card-count';
+          count.textContent = `${s.aired_episodes ?? 0}/${s.episode_count}`;
+          card.appendChild(count);
+        }
+
+        // Selecting a season also un-blurs its (spoiler-guarded) poster
+        card.addEventListener('click', () => {
+          card.classList.add('detail-season-card--revealed');
+          selectSeason(num);
+        });
+        seasonCards.push(card);
+        cards.appendChild(card);
       });
-    });
+      sec.appendChild(cards);
+    } else {
+      const seasonNav = document.createElement('div');
+      seasonNav.className = 'detail-season-nav';
+      const seasonLabel = document.createElement('span');
+      seasonLabel.className = 'detail-season-label';
+      seasonLabel.textContent = 'Season:';
+      seasonNav.appendChild(seasonLabel);
+      const pillGroup = document.createElement('div');
+      pillGroup.className = 'detail-season-pills';
+      seasonNumbers.forEach(s => {
+        const btn = document.createElement('button');
+        btn.className = `pill${s === activeSeason ? ' active' : ''}`;
+        btn.textContent = s;
+        btn.addEventListener('click', () => {
+          pillGroup.querySelectorAll('.pill').forEach(p => p.classList.remove('active'));
+          btn.classList.add('active');
+          selectSeason(s);
+        });
+        pillGroup.appendChild(btn);
+      });
+      seasonNav.appendChild(pillGroup);
+      sec.appendChild(seasonNav);
+    }
 
-    sec.appendChild(toggleBtn);
+    // Order: episode grid, then the (collapsed) season info card below it
     sec.appendChild(episodeGrid);
+    sec.appendChild(seasonMeta);
 
     body.appendChild(sec);
   }
 
-  // Ratings — external scores (Metacritic, Rotten Tomatoes, …)
+  // Ratings — external scores (Metacritic, Rotten Tomatoes, …) + Sentiments
   const scoresSec = buildScoresSection(d);
   if (scoresSec) body.appendChild(scoresSec);
 
@@ -2929,7 +3231,7 @@ function buildTVDetailContent(d) {
 }
 
 /** Render episode cards for a given season into the container. Pure client-side — no API call. */
-function renderEpisodes(container, allEpisodes, season, fmtStamp, fallbackImg) {
+function renderEpisodes(container, allEpisodes, season, fmtStamp, fallbackImg, showId) {
   container.innerHTML = '';
   const eps = allEpisodes.filter(e => e.season === season);
   eps.forEach(ep => {
@@ -2982,15 +3284,38 @@ function renderEpisodes(container, allEpisodes, season, fmtStamp, fallbackImg) {
     const metaParts = [];
     if (ep.airstamp) metaParts.push(fmtStamp(ep.airstamp));
     if (ep.runtime)  metaParts.push(`${ep.runtime}m`);
-    if (ep.rating?.average) metaParts.push(`★ ${ep.rating.average}`);
+    if (ep.rating?.average) metaParts.push(`★ ${fmtRating(ep.rating.average)}`);
     epMeta.textContent = metaParts.join('  ·  ');
     info.appendChild(epMeta);
 
+    // External links — Trakt (ep.url), TMDB, IMDb and TVDB when the ids are present
+    const links = document.createElement('div');
+    links.className = 'detail-ep-links';
+    const addEpLink = (label, url) => {
+      const a = document.createElement('a');
+      a.className = 'detail-ext-link';
+      a.href = url;
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+      a.textContent = label;
+      links.appendChild(a);
+    };
+    if (ep.url) {
+      const host = /trakt\.tv/i.test(ep.url) ? 'Trakt'
+                 : /tvmaze\.com/i.test(ep.url) ? 'TVmaze'
+                 : 'Episode';
+      addEpLink(host, httpsUrl(ep.url));
+    }
+    if (showId && ep.number !== undefined && ep.number !== null) {
+      addEpLink('TMDB', `https://www.themoviedb.org/tv/${showId}/season/${season}/episode/${ep.number}`);
+    }
+    if (ep.imdb_id) addEpLink('IMDb', `https://www.imdb.com/title/${ep.imdb_id}`);
+    if (ep.tvdb_id) addEpLink('TVDB', `https://www.thetvdb.com/?tab=episode&id=${ep.tvdb_id}`);
+    if (links.children.length) info.appendChild(links);
+
+    // Summary stays blurred until revealed (per-episode, or all at once)
     if (ep.summary) {
-      const epSummary = document.createElement('div');
-      epSummary.className = 'detail-ep-summary';
-      epSummary.textContent = stripHtml(ep.summary);
-      info.appendChild(epSummary);
+      info.appendChild(buildSpoilerText(stripHtml(ep.summary), 'detail-ep-summary'));
     }
 
     card.appendChild(info);
@@ -3308,20 +3633,14 @@ function buildGameDetailContent(d) {
   // Overview
   if (d.overview) {
     const sec = detailSection('Overview');
-    const p = document.createElement('p');
-    p.className = 'detail-overview';
-    p.textContent = d.overview;
-    sec.appendChild(p);
+    sec.appendChild(buildSpoilerText(d.overview, 'detail-overview'));
     body.appendChild(sec);
   }
 
-  // Storyline
+  // Storyline — blurred until revealed to avoid spoilers
   if (d.storyline) {
     const sec = detailSection('Storyline');
-    const p = document.createElement('p');
-    p.className = 'detail-overview';
-    p.textContent = d.storyline;
-    sec.appendChild(p);
+    sec.appendChild(buildSpoilerText(d.storyline, 'detail-overview'));
     body.appendChild(sec);
   }
 
