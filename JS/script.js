@@ -4063,7 +4063,8 @@ function vagueDateLabel(item) {
   const [y, m] = key.split('-').map(Number);
   const monthName = new Date(y || 2000, (m || 1) - 1, 1).toLocaleDateString('en-US', { month: 'long' });
   switch (item.date_format) {
-    case 'YYYYMMMM': return `${monthName} ${y}`;
+    case 'YYYYMMMM':
+    case 'YYYYMM':   return `${monthName} ${y}`;
     case 'YYYY':     return `${y}`;
     case 'YYYYQ1':   return `Q1 ${y}`;
     case 'YYYYQ2':   return `Q2 ${y}`;
