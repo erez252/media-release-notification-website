@@ -1560,10 +1560,14 @@ function buildDetailContent(d) {
 
   const movieSourceFacts = [
     { label: 'Universe',  value: buildWikiValue(d.universe?.name, d.universe?.wiki_id || d.universe?.wikidata_id) },
-    { label: 'Franchise', value: (d.main_franchises?.[0]?.name && !d.previous && !d.following)
+    { label: 'Franchise', value: (d.main_franchises?.[0]?.name)
         ? buildWikiValue(d.main_franchises[0].name, d.main_franchises[0].wiki_id || d.main_franchises[0].wikidata_id)
-        : null },
-    { label: 'Based On',  value: buildBasedOnValue(d.based_on), wide: true },
+        : (d.franchises?.[0]?.name)
+        ? buildWikiValue(d.franchises[0].name, d.franchises[0].wiki_id)
+        : null},
+    { label: 'Based On',  value: buildBasedOnValue(d.based_on)},
+    // , wide: true 
+    { label: 'Collection',  value: d.belongs_to_collection? buildExternalFactLink(d.belongs_to_collection?.name, `https://www.themoviedb.org/collection/${d.belongs_to_collection?.id}`) : ""},
   ];
 
   [
@@ -2899,7 +2903,10 @@ function buildTVDetailContent(d) {
     buildFactCard('Series Overview', [
       { label: 'Status',     value: d.status },
       { label: 'Ending',     value: d.ending },
+      { label: 'Type',     value: d.type },
       { label: 'Age Rating', value: d.age_rating },
+      { label: 'Popularity', value: Number(d.popularity).toFixed(4) },
+      // { label: 'Popularity', value: d.popularity},
     ]),
     buildFactCard('Runtime & Scale', [
       { label: 'Seasons',       value: d.number_of_seasons  > 0 ? String(d.number_of_seasons)  : null },
