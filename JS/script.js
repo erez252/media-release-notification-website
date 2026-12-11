@@ -26,6 +26,7 @@ const searchInput     = $('search-input');
 const searchBtn       = $('search-btn');
 const searchSection   = $('search-results-section');
 const closeSearchBtn  = $('close-search-btn');
+const searchClearBtn  = $('search-clear-btn');
 const searchError     = $('search-error');
 const moviesWrap      = $('movies-results-wrap');
 const tvWrap          = $('tv-results-wrap');
@@ -55,11 +56,18 @@ const detailError     = $('detail-error');
 const detailContent   = $('detail-content');
 const detailCloseBtn  = $('detail-close-btn');
 
+// Episode detail overlay
+const episodeOverlay  = $('episode-overlay');
+const episodePanel    = $('episode-panel');
+const episodeContent  = $('episode-content');
+const episodeCloseBtn = $('episode-close-btn');
+
 // Back to top
 const backToTopBtn    = $('back-to-top');
 
 // Watchlist bulk select
 const selectBtn       = $('watchlist-select-btn');
+const clearPinsBtn    = $('clear-pins-btn');
 const bulkBar         = $('bulk-bar');
 const bulkCount       = $('bulk-count');
 const bulkNotifOn     = $('bulk-notif-on');
@@ -288,6 +296,21 @@ async function apiPost(endpoint, body) {
   return { ok: res.ok, status: res.status, data };
 }
 
+/** API call that authenticates with a Bearer token instead of a password body */
+async function apiAuthPost(endpoint, body) {
+  const res = await fetch(`${API}${endpoint}`, {
+    method:  'POST',
+    headers: {
+      'Content-Type':  'application/json',
+      'Authorization': `Bearer ${currentPassword}`,
+    },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  let data = null;
+  try { data = await res.json(); } catch (_) { /* empty body */ }
+  return { ok: res.ok, status: res.status, data };
+}
+
 // ─────────────────────────────────────────────────────────────
 // Auth
 // ─────────────────────────────────────────────────────────────
@@ -466,12 +489,20 @@ function renderWatchlist(data) {
   });
 }
 
+/** Open the detail overlay for a watchlist item, routed by its media type. */
+function openDetailForItem(item) {
+  if (item.media_type === 'movie')     openDetailOverlay(item.id, 'movie');
+  else if (item.media_type === 'game') openDetailOverlay(item.id, 'game');
+  else                                 openDetailOverlay(item.id, 'tv', item.tvmaze_id);
+}
+
 function buildWatchCard(item) {
   const isMovie = item.media_type === 'movie';
   const genres  = (item.genres || []).slice(0, 3).map(g => g.name);
 
   const card = document.createElement('div');
   card.className  = 'watch-card';
+  if (item.pinned === true) card.classList.add('watch-card--pinned');
   card.dataset.id = item.id;
   card.dataset.type = item.media_type;
   card.setAttribute('role', 'listitem');
@@ -589,23 +620,16 @@ function buildWatchCard(item) {
   const btnRow = document.createElement('div');
   btnRow.className = 'watch-card-btn-row';
 
-  // Info button — movies, TV shows and games
-  if (item.media_type === 'movie' || item.media_type === 'tv' || item.media_type === 'game') {
-    const infoBtn = document.createElement('button');
-    infoBtn.className = 'btn btn-info-icon';
-    infoBtn.innerHTML = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="2"/><path d="M12 16v-4M12 8h.01" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>`;
-    infoBtn.setAttribute('aria-label', `More info about ${item.title}`);
-    infoBtn.addEventListener('click', () => {
-      if (item.media_type === 'movie') {
-        openDetailOverlay(item.id, 'movie');
-      } else if (item.media_type === 'game') {
-        openDetailOverlay(item.id, 'game');
-      } else {
-        openDetailOverlay(item.id, 'tv', item.tvmaze_id);
-      }
-    });
-    btnRow.appendChild(infoBtn);
-  }
+  // Pin toggle — pinned titles rank first under the "Dynamic" sort
+  const pinBtn = document.createElement('button');
+  pinBtn.className = 'btn btn-pin';
+  pinBtn.dataset.title = item.title;
+  pinBtn.addEventListener('click', () => {
+    const next = !pinBtn.classList.contains('btn-pin--on');
+    handleTogglePinned(item.id, item.media_type, next, pinBtn, errorEl);
+  });
+  updatePinBtn(pinBtn, item.pinned === true);
+  btnRow.appendChild(pinBtn);
 
   // Notification toggle button
   const notifBtn = document.createElement('button');
@@ -649,6 +673,20 @@ function buildWatchCard(item) {
   footer.appendChild(btnRow);
 
   card.appendChild(footer);
+
+  // Whole card opens the detail page (replaces the old footer info button)
+  card.tabIndex = 0;
+  card.addEventListener('click', e => {
+    if (selectMode) return;                    // select mode toggles the checkbox instead
+    if (e.target.closest('button, a')) return; // let the footer controls act
+    openDetailForItem(item);
+  });
+  card.addEventListener('keydown', e => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    if (e.target !== card) return;             // ignore keys aimed at inner buttons
+    e.preventDefault();
+    openDetailForItem(item);
+  });
 
   // Bulk-select affordances (rendered only while select mode is on)
   if (selectMode) {
@@ -758,6 +796,73 @@ async function handleToggleNotification(movieId, movieType, btn, errorEl) {
   // Update in-memory data
   const item = watchlistData.find(i => String(i.id) === String(movieId) && i.media_type === movieType);
   if (item) item.notifications = confirmed;
+}
+
+// ─────────────────────────────────────────────────────────────
+// Pin / unpin — feeds the "Dynamic" sort
+// ─────────────────────────────────────────────────────────────
+
+const PIN_ICON_PATH = 'M16 12V4h1V2H7v2h1v8l-2 2v2h5.2v6h1.6v-6H18v-2l-2-2z';
+
+/** Reflect a pin state on its toggle button (and dim/highlight the card) */
+function updatePinBtn(btn, pinned) {
+  const title = btn.dataset.title || 'this title';
+  btn.classList.toggle('btn-pin--on', pinned);
+  btn.setAttribute('aria-label', `${pinned ? 'Unpin' : 'Pin'} ${title}`);
+  btn.innerHTML = pinned
+    ? `<svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><path d="${PIN_ICON_PATH}" fill="currentColor"/></svg>`
+    : `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="${PIN_ICON_PATH}" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>`;
+  const card = btn.closest('.watch-card');
+  if (card) card.classList.toggle('watch-card--pinned', pinned);
+}
+
+async function handleTogglePinned(mediaId, mediaType, pinned, btn, errorEl) {
+  clearError(errorEl);
+  btn.disabled = true;
+
+  const { ok, status, data } = await apiAuthPost(`/toggle/pinned/${pinned ? 'on' : 'off'}`, {
+    mediaId:   String(mediaId),
+    mediaType: mediaType,
+  });
+
+  btn.disabled = false;
+
+  if (!ok || data?.success === false) {
+    showError(errorEl, status === 401
+      ? 'Session expired. Please re-login.'
+      : 'Could not update pin. Please try again.');
+    return;
+  }
+
+  // Trust the server's confirmed state; fall back to what we asked for
+  const confirmed = typeof data?.pinned_status === 'boolean' ? data.pinned_status : pinned;
+
+  const item = watchlistData.find(i => String(i.id) === String(mediaId) && i.media_type === mediaType);
+  if (item) item.pinned = confirmed;
+
+  updatePinBtn(btn, confirmed);
+
+  // Dynamic sort ranks pinned items first — re-sort so the card snaps into place
+  if (sortSelect.value === 'dynamic') applyFiltersAndSort();
+}
+
+async function handleClearPins(btn, errorEl) {
+  clearError(errorEl);
+  setBtnLoading(btn, true);
+
+  const { ok, status, data } = await apiAuthPost('/toggle/pinned/clear');
+
+  setBtnLoading(btn, false);
+
+  if (!ok || data?.success === false) {
+    showError(errorEl, status === 401
+      ? 'Session expired. Please re-login.'
+      : 'Could not clear pins. Please try again.');
+    return;
+  }
+
+  watchlistData.forEach(i => { i.pinned = false; });
+  applyFiltersAndSort();
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -878,6 +983,11 @@ function applyFiltersAndSort() {
     };
 
     items.sort((a, b) => {
+      // Priority 0: pinned items always come first
+      const pinA = a.pinned === true;
+      const pinB = b.pinned === true;
+      if (pinA !== pinB) return pinA ? -1 : 1;
+
       const dateA = getActiveWindowDate(a);
       const dateB = getActiveWindowDate(b);
 
@@ -1244,8 +1354,150 @@ detailOverlay.addEventListener('click', e => {
 });
 document.addEventListener('keydown', e => {
   if (e.key !== 'Escape') return;
+  if (!episodeOverlay.classList.contains('hidden')) { closeEpisodeOverlay(); return; }
   if (!detailOverlay.classList.contains('hidden')) { closeDetailOverlay(); return; }
   if (!calDayDrawer.classList.contains('hidden')) closeDayDrawer();
+});
+
+// ─────────────────────────────────────────────────────────────
+// Episode detail overlay — full info + external links
+// ─────────────────────────────────────────────────────────────
+
+function closeEpisodeOverlay() {
+  hide(episodeOverlay);
+  // Keep the page locked while the title detail overlay is still open
+  if (detailOverlay.classList.contains('hidden')) document.body.style.overflow = '';
+}
+
+/** External episode links — Trakt/TVmaze (ep.url), TMDB, IMDb and TVDB. */
+function buildEpisodeLinkList(ep, showId, season) {
+  const list = [];
+  if (ep.url) {
+    const host = /trakt\.tv/i.test(ep.url) ? 'Trakt'
+               : /tvmaze\.com/i.test(ep.url) ? 'TVmaze'
+               : 'Episode';
+    list.push({ label: host, url: httpsUrl(ep.url) });
+  }
+  if (showId && ep.number !== undefined && ep.number !== null) {
+    list.push({ label: 'TMDB', url: `https://www.themoviedb.org/tv/${showId}/season/${season}/episode/${ep.number}` });
+  }
+  if (ep.imdb_id) list.push({ label: 'IMDb', url: `https://www.imdb.com/title/${ep.imdb_id}` });
+  if (ep.tvdb_id) list.push({ label: 'TVDB', url: `https://www.thetvdb.com/?tab=episode&id=${ep.tvdb_id}` });
+  return list;
+}
+
+/** Open a lightweight overlay with the full details for a single episode. */
+function openEpisodeOverlay(ep, opts) {
+  const { season, showId, fallbackImg, fmtStamp, blurred } = opts || {};
+
+  episodeContent.innerHTML = '';
+
+  // Head — episode code + type badge
+  const head = document.createElement('div');
+  head.className = 'ep-overlay-head';
+
+  const code = document.createElement('span');
+  code.className = 'ep-overlay-code';
+  code.textContent = `S${String(ep.season ?? season ?? '?').padStart(2,'0')}E${String(ep.number ?? '?').padStart(2,'0')}`;
+  head.appendChild(code);
+
+  if (ep.type) {
+    const type = document.createElement('span');
+    type.className = 'ep-overlay-type';
+    type.textContent = titleCaseWords(ep.type);
+    head.appendChild(type);
+  }
+  episodeContent.appendChild(head);
+
+  const name = document.createElement('h2');
+  name.className = 'ep-overlay-name';
+  name.textContent = ep.name || 'Episode';
+  episodeContent.appendChild(name);
+
+  // Image
+  const media = document.createElement('div');
+  media.className = 'ep-overlay-media';
+  const imgSrc = ep.image?.original || ep.image?.medium || null;
+  if (imgSrc) {
+    const img = document.createElement('img');
+    img.className = 'ep-overlay-img';
+    img.src = imgSrc;
+    img.alt = ep.name || 'Episode';
+    img.loading = 'lazy';
+    img.onerror = () => { media.replaceChildren(makeThumbnailPlaceholder(fallbackImg)); };
+    media.appendChild(img);
+  } else {
+    media.appendChild(makeThumbnailPlaceholder(fallbackImg));
+  }
+  // Inherit the card thumbnail's spoiler state — reveal on tap
+  if (blurred) {
+    media.classList.add('ep-overlay-media--spoiler');
+    media.addEventListener('click', () => media.classList.remove('ep-overlay-media--spoiler'));
+  }
+  episodeContent.appendChild(media);
+
+  // Facts — air date / air time / runtime / rating
+  const facts = [];
+  if (ep.airstamp)      facts.push({ label: 'Air date', value: (fmtStamp ? fmtStamp(ep.airstamp) : ep.airstamp) });
+  else if (ep.airdate)  facts.push({ label: 'Air date', value: fmtEpisodeDate(ep.airdate) });
+  if (ep.airtime)       facts.push({ label: 'Air time', value: ep.airtime });
+  if (ep.runtime)       facts.push({ label: 'Runtime',  value: `${ep.runtime} min` });
+  if (ep.rating?.average) facts.push({ label: 'Rating', value: `★ ${fmtRating(ep.rating.average)}` });
+  if (facts.length) {
+    const grid = document.createElement('div');
+    grid.className = 'ep-overlay-facts';
+    facts.forEach(f => {
+      const item = document.createElement('div');
+      item.className = 'ep-overlay-fact';
+
+      const label = document.createElement('span');
+      label.className = 'ep-overlay-fact-label';
+      label.textContent = f.label;
+
+      const value = document.createElement('span');
+      value.className = 'ep-overlay-fact-value';
+      value.textContent = f.value;
+
+      item.appendChild(label);
+      item.appendChild(value);
+      grid.appendChild(item);
+    });
+    episodeContent.appendChild(grid);
+  }
+
+  // Summary — shown in full, the episode was opened on purpose
+  if (ep.summary) {
+    const summary = document.createElement('p');
+    summary.className = 'ep-overlay-summary';
+    summary.textContent = stripHtml(ep.summary);
+    episodeContent.appendChild(summary);
+  }
+
+  // External links
+  const links = buildEpisodeLinkList(ep, showId, season);
+  if (links.length) {
+    const row = document.createElement('div');
+    row.className = 'ep-overlay-links';
+    links.forEach(l => {
+      const a = document.createElement('a');
+      a.className = 'detail-ext-link';
+      a.href = l.url;
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+      a.textContent = l.label;
+      row.appendChild(a);
+    });
+    episodeContent.appendChild(row);
+  }
+
+  show(episodeOverlay);
+  document.body.style.overflow = 'hidden';
+  episodePanel.scrollTop = 0;
+}
+
+episodeCloseBtn.addEventListener('click', closeEpisodeOverlay);
+episodeOverlay.addEventListener('click', e => {
+  if (!e.target.closest('.episode-panel')) closeEpisodeOverlay();
 });
 
 // ─────────────────────────────────────────────────────────────
@@ -1310,6 +1562,17 @@ function renderDetailActions(row, forceInList) {
 
   const btnRow = document.createElement('div');
   btnRow.className = 'watch-card-btn-row';
+
+  // Pin toggle — pinned titles rank first under the "Dynamic" sort
+  const pinBtn = document.createElement('button');
+  pinBtn.className = 'btn btn-pin';
+  pinBtn.dataset.title = item ? item.title : '';
+  pinBtn.addEventListener('click', () => {
+    const next = !pinBtn.classList.contains('btn-pin--on');
+    handleTogglePinned(id, mediaType, next, pinBtn, errorEl);
+  });
+  updatePinBtn(pinBtn, !!(item && item.pinned === true));
+  btnRow.appendChild(pinBtn);
 
   const notifBtn = document.createElement('button');
   notifBtn.className = `btn btn-notif ${notifOn ? 'btn-notif-on' : 'btn-notif-off'}`;
@@ -1622,7 +1885,7 @@ function buildDetailContent(d) {
 
   // Watch providers
   if (d.watch_providers && Object.keys(d.watch_providers).length) {
-    const sec = detailSection('Where to Watch');
+    const sec = detailSection('Where to Watch', buildJustWatchCredit());
     const countries = Object.keys(d.watch_providers);
     const sorted = ['US', ...countries.filter(c => c !== 'US')];
     sorted.forEach(cc => {
@@ -1666,7 +1929,6 @@ function buildDetailContent(d) {
       });
       sec.appendChild(countryBlock);
     });
-    appendDetailCredit(sec, 'Where to Watch data from ', 'JustWatch', 'https://www.justwatch.com');
     body.appendChild(sec);
   }
 
@@ -1854,7 +2116,7 @@ function buildVideosSection(d) {
 }
 
 /** Helper: create a section with a heading and a collapse toggle sitting opposite it. */
-function detailSection(title) {
+function detailSection(title, titleSuffix) {
   const sec = document.createElement('div');
   sec.className = 'detail-section';
 
@@ -1864,6 +2126,7 @@ function detailSection(title) {
   const h = document.createElement('h3');
   h.className = 'detail-section-title';
   h.textContent = title;
+  if (titleSuffix) h.appendChild(titleSuffix);
   head.appendChild(h);
 
   const toggle = document.createElement('button');
@@ -1919,22 +2182,24 @@ function buildSpoilerText(text, extraClass) {
 /** Reveal every spoiler block inside a container (used by "Show all summaries"). */
 function revealAllSpoilers(container) {
   container.querySelectorAll('.detail-spoiler').forEach(el => el.classList.add('detail-spoiler--revealed'));
+  // Episode thumbnails share the same spoiler guard
+  container.querySelectorAll('.detail-ep-thumb-wrap--spoiler').forEach(el => el.classList.remove('detail-ep-thumb-wrap--spoiler'));
 }
 
-/** Append a small "label + source link" credit line to a detail section. */
-function appendDetailCredit(section, label, linkText, url) {
-  const p = document.createElement('p');
-  p.className = 'detail-credit';
-  p.appendChild(document.createTextNode(label));
+/** Small "via JustWatch" suffix that sits inside the "Where to Watch" section title. */
+function buildJustWatchCredit() {
+  const span = document.createElement('span');
+  span.className = 'detail-section-title-credit';
+  span.appendChild(document.createTextNode('via '));
 
   const a = document.createElement('a');
-  a.href = url;
+  a.href = 'https://www.justwatch.com';
   a.target = '_blank';
   a.rel = 'noopener noreferrer';
-  a.textContent = linkText;
-  p.appendChild(a);
+  a.textContent = 'JustWatch';
+  span.appendChild(a);
 
-  section.appendChild(p);
+  return span;
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -2013,6 +2278,13 @@ function scoreToPercent(raw) {
 function fmtRating(v) {
   const n = Number(v);
   return Number.isFinite(n) ? n.toFixed(1) : String(v ?? '');
+}
+
+/** Format a plain "YYYY-MM-DD" date (day/month/year), used by the episode overlay. */
+function fmtEpisodeDate(str) {
+  if (!str) return '';
+  try { return new Date(`${str}T00:00:00`).toLocaleDateString(undefined, { day: '2-digit', month: '2-digit', year: 'numeric' }); }
+  catch { return str; }
 }
 
 /** Ratings — external score cards plus a blurred "Sentiments" block. */
@@ -2902,7 +3174,7 @@ function buildTVDetailContent(d) {
   [
     buildFactCard('Series Overview', [
       { label: 'Status',     value: d.status },
-      { label: 'Ending',     value: d.ending },
+      { label: 'Ending',     value: d.ending ? buildSpoilerText(d.ending, 'detail-fact-spoiler') : null },
       { label: 'Type',     value: d.type },
       { label: 'Age Rating', value: d.age_rating },
       { label: 'Popularity', value: Number(d.popularity).toFixed(4) },
@@ -3015,17 +3287,35 @@ function buildTVDetailContent(d) {
 
       const facts = [];
       if (season.aired_episodes !== undefined && season.aired_episodes !== null) {
-        facts.push((season.episode_count !== undefined && season.episode_count !== null)
-          ? `${season.aired_episodes}/${season.episode_count} episodes aired`
-          : `${season.aired_episodes} episodes aired`);
+        facts.push({
+          label: 'Aired',
+          value: (season.episode_count !== undefined && season.episode_count !== null)
+            ? `${season.aired_episodes}/${season.episode_count} episodes`
+            : `${season.aired_episodes} episodes`,
+        });
       }
-      if (season.first_aired) facts.push(`First aired ${fmtStamp(season.first_aired)}`);
-      if (season.network)    facts.push(season.network);
-      if (season.total_runtime) facts.push(fmtRuntimeMins(season.total_runtime));
+      if (season.first_aired)   facts.push({ label: 'First aired',   value: fmtStamp(season.first_aired) });
+      if (season.network)       facts.push({ label: 'Network',       value: season.network });
+      if (season.total_runtime) facts.push({ label: 'Total runtime', value: fmtRuntimeMins(season.total_runtime) });
       if (facts.length) {
         const meta = document.createElement('div');
         meta.className = 'detail-season-meta-facts';
-        meta.textContent = facts.join('  ·  ');
+        facts.forEach(f => {
+          const item = document.createElement('div');
+          item.className = 'detail-season-fact';
+
+          const label = document.createElement('span');
+          label.className = 'detail-season-fact-label';
+          label.textContent = f.label;
+
+          const value = document.createElement('span');
+          value.className = 'detail-season-fact-value';
+          value.textContent = f.value;
+
+          item.appendChild(label);
+          item.appendChild(value);
+          meta.appendChild(item);
+        });
         bodyEl.appendChild(meta);
       }
 
@@ -3106,6 +3396,10 @@ function buildTVDetailContent(d) {
           img.alt = `Season ${num}`;
           img.loading = 'lazy';
           img.onerror = () => img.remove();
+          // Tapping the poster reveals it and still switches to that season
+          img.addEventListener('click', () => {
+            card.classList.add('detail-season-card--revealed');
+          });
           card.appendChild(img);
         }
 
@@ -3121,11 +3415,8 @@ function buildTVDetailContent(d) {
           card.appendChild(count);
         }
 
-        // Selecting a season also un-blurs its (spoiler-guarded) poster
-        card.addEventListener('click', () => {
-          card.classList.add('detail-season-card--revealed');
-          selectSeason(num);
-        });
+        // Selecting only switches the grid — the poster stays blurred until tapped
+        card.addEventListener('click', () => selectSeason(num));
         seasonCards.push(card);
         cards.appendChild(card);
       });
@@ -3181,7 +3472,7 @@ function buildTVDetailContent(d) {
 
   // Watch providers
   if (d.watch_providers && Object.keys(d.watch_providers).length) {
-    const sec = detailSection('Where to Watch');
+    const sec = detailSection('Where to Watch', buildJustWatchCredit());
     const countries = Object.keys(d.watch_providers);
     const sorted = ['US', ...countries.filter(c => c !== 'US')];
     sorted.forEach(cc => {
@@ -3216,7 +3507,6 @@ function buildTVDetailContent(d) {
       });
       sec.appendChild(countryBlock);
     });
-    appendDetailCredit(sec, 'Where to Watch data from ', 'JustWatch', 'https://www.justwatch.com');
     body.appendChild(sec);
   }
 
@@ -3247,10 +3537,12 @@ function renderEpisodes(container, allEpisodes, season, fmtStamp, fallbackImg, s
   eps.forEach(ep => {
     const card = document.createElement('div');
     card.className = 'detail-episode-card';
+    card.tabIndex = 0;
+    card.setAttribute('role', 'button');
 
-    // Thumbnail
+    // Thumbnail — starts blurred (spoiler guard); the first tap just reveals it
     const thumbWrap = document.createElement('div');
-    thumbWrap.className = 'detail-ep-thumb-wrap';
+    thumbWrap.className = 'detail-ep-thumb-wrap detail-ep-thumb-wrap--spoiler';
     if (ep.image?.medium) {
       const img = document.createElement('img');
       img.src = ep.image.medium;
@@ -3262,6 +3554,13 @@ function renderEpisodes(container, allEpisodes, season, fmtStamp, fallbackImg, s
     } else {
       thumbWrap.appendChild(makeThumbnailPlaceholder(fallbackImg));
     }
+    thumbWrap.addEventListener('click', e => {
+      // Blurred → reveal only; already revealed → let the tap open the overlay
+      if (thumbWrap.classList.contains('detail-ep-thumb-wrap--spoiler')) {
+        e.stopPropagation();
+        thumbWrap.classList.remove('detail-ep-thumb-wrap--spoiler');
+      }
+    });
     card.appendChild(thumbWrap);
 
     // Info
@@ -3298,37 +3597,29 @@ function renderEpisodes(container, allEpisodes, season, fmtStamp, fallbackImg, s
     epMeta.textContent = metaParts.join('  ·  ');
     info.appendChild(epMeta);
 
-    // External links — Trakt (ep.url), TMDB, IMDb and TVDB when the ids are present
-    const links = document.createElement('div');
-    links.className = 'detail-ep-links';
-    const addEpLink = (label, url) => {
-      const a = document.createElement('a');
-      a.className = 'detail-ext-link';
-      a.href = url;
-      a.target = '_blank';
-      a.rel = 'noopener noreferrer';
-      a.textContent = label;
-      links.appendChild(a);
-    };
-    if (ep.url) {
-      const host = /trakt\.tv/i.test(ep.url) ? 'Trakt'
-                 : /tvmaze\.com/i.test(ep.url) ? 'TVmaze'
-                 : 'Episode';
-      addEpLink(host, httpsUrl(ep.url));
-    }
-    if (showId && ep.number !== undefined && ep.number !== null) {
-      addEpLink('TMDB', `https://www.themoviedb.org/tv/${showId}/season/${season}/episode/${ep.number}`);
-    }
-    if (ep.imdb_id) addEpLink('IMDb', `https://www.imdb.com/title/${ep.imdb_id}`);
-    if (ep.tvdb_id) addEpLink('TVDB', `https://www.thetvdb.com/?tab=episode&id=${ep.tvdb_id}`);
-    if (links.children.length) info.appendChild(links);
-
     // Summary stays blurred until revealed (per-episode, or all at once)
     if (ep.summary) {
-      info.appendChild(buildSpoilerText(stripHtml(ep.summary), 'detail-ep-summary'));
+      const summaryEl = buildSpoilerText(stripHtml(ep.summary), 'detail-ep-summary');
+      // Revealing the summary shouldn't also open the overlay
+      summaryEl.addEventListener('click', e => e.stopPropagation());
+      info.appendChild(summaryEl);
     }
 
     card.appendChild(info);
+
+    // Clicking the card opens the full episode info (details + links)
+    const openEp = () => openEpisodeOverlay(ep, {
+      season, showId, fallbackImg, fmtStamp,
+      blurred: thumbWrap.classList.contains('detail-ep-thumb-wrap--spoiler'),
+    });
+    card.addEventListener('click', openEp);
+    card.addEventListener('keydown', e => {
+      if (e.target !== card) return;
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      e.preventDefault();
+      openEp();
+    });
+
     container.appendChild(card);
   });
 }
@@ -3839,16 +4130,30 @@ function buildGameDetailContent(d) {
 searchBtn.addEventListener('click', handleSearch);
 
 // Typing filters the current list live; Enter (or the Search button) runs the add-search.
-searchInput.addEventListener('input', refreshListViews);
+searchInput.addEventListener('input', () => {
+  syncSearchClearBtn();
+  refreshListViews();
+});
 
 searchInput.addEventListener('keydown', e => {
   if (e.key === 'Enter') handleSearch();
 });
 
+// In-bar X — clears the search text only (the results panel is left alone)
+function syncSearchClearBtn() {
+  searchClearBtn.classList.toggle('hidden', searchInput.value.length === 0);
+}
+searchClearBtn.addEventListener('click', () => {
+  searchInput.value = '';
+  syncSearchClearBtn();
+  refreshListViews();
+  searchInput.focus();
+});
+
+// Results-panel X — hides the results but keeps whatever is typed in the bar
 closeSearchBtn.addEventListener('click', () => {
   clearSearchUI();
   lastSearchResults = null;
-  searchInput.value = '';
   refreshListViews();
 });
 
@@ -5669,6 +5974,7 @@ async function bulkSetNotifications(enabled) {
 }
 
 selectBtn.addEventListener('click', () => setSelectMode(!selectMode));
+clearPinsBtn.addEventListener('click', () => handleClearPins(clearPinsBtn, watchlistError));
 bulkCancelBtn.addEventListener('click', () => setSelectMode(false));
 bulkRemoveBtn.addEventListener('click', bulkRemoveSelected);
 bulkNotifOn.addEventListener('click', () => bulkSetNotifications(true));

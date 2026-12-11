@@ -404,6 +404,30 @@ input {
 
 .search-text {
   padding-left: 2.1rem;
+  padding-right: 2.2rem;
+}
+
+/* In-bar clear (X) button — sits inside the input on the right */
+.search-clear-btn {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border: none;
+  border-radius: var(--radius-full);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: color var(--transition), background var(--transition);
+}
+.search-clear-btn:hover {
+  color: var(--text-primary);
+  background: rgba(255, 255, 255, 0.08);
 }
 
 /* Search type pill toggle */
@@ -689,6 +713,12 @@ input {
   flex-direction: column;
   transition: transform var(--transition), box-shadow var(--transition), border-color var(--transition);
   position: relative;
+  cursor: pointer;
+}
+
+.watch-card:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 2px;
 }
 
 .watch-card:hover {
@@ -895,6 +925,31 @@ input {
 }
 .btn-info-icon:not(:disabled):hover  { background: rgba(255,255,255,0.1); color: var(--text-secondary); }
 .btn-info-icon:not(:disabled):active { transform: scale(0.97); }
+
+/* Pin toggle button */
+.btn-pin {
+  flex-shrink: 0;
+  padding: 0.4rem 0.6rem;
+  border-radius: var(--radius-sm);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text-muted);
+  border: 1px solid var(--border);
+  transition: background var(--transition), color var(--transition), border-color var(--transition);
+}
+.btn-pin:not(:disabled):hover  { background: rgba(255,255,255,0.1); color: var(--text-secondary); }
+.btn-pin:not(:disabled):active { transform: scale(0.97); }
+.btn-pin--on,
+.btn-pin--on:not(:disabled):hover {
+  color: #ffd166;
+  background: rgba(255, 209, 102, 0.12);
+  border-color: rgba(255, 209, 102, 0.4);
+}
+
+/* Pinned watchlist card — subtle gold accent that survives hover */
+.watch-card--pinned,
+.watch-card--pinned:hover {
+  border-color: rgba(255, 209, 102, 0.45);
+}
 
 /* Stremio sync button */
 .btn-stremio {
@@ -1120,6 +1175,154 @@ input {
 }
 .detail-close-btn:hover { background: rgba(0,0,0,0.8); }
 
+/* ─────────────────────────────────────────────────────────────
+   Episode detail overlay — full info + links for one episode
+───────────────────────────────────────────────────────────── */
+.episode-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0,0,0,0.78);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  overflow-y: auto;
+  padding: 1.5rem 1rem;
+  animation: fadeIn 0.18s ease;
+}
+
+.episode-panel {
+  position: relative;
+  width: 100%;
+  max-width: 560px;
+  max-height: calc(100vh - 3rem);
+  overflow-y: auto;
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: 0 16px 64px rgba(0,0,0,0.7);
+  animation: slideUp 0.22s ease;
+}
+
+.episode-close-btn {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 10;
+  background: rgba(0,0,0,0.55);
+  color: var(--text-primary);
+  border: none;
+  border-radius: 50%;
+  width: 32px;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background var(--transition);
+  backdrop-filter: blur(4px);
+}
+.episode-close-btn:hover { background: rgba(0,0,0,0.8); }
+
+.episode-content {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px 20px 20px;
+}
+
+.ep-overlay-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-right: 32px;
+}
+.ep-overlay-code {
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--text-muted);
+}
+.ep-overlay-type {
+  font-size: 0.6rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-secondary);
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-full);
+  padding: 1px 7px;
+}
+.ep-overlay-name {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--text-primary);
+}
+.ep-overlay-media {
+  width: 100%;
+  aspect-ratio: 16/9;
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  background: rgba(255,255,255,0.04);
+  transition: filter var(--transition);
+}
+/* Inherited spoiler state from the card thumbnail — tap to reveal */
+.ep-overlay-media--spoiler {
+  filter: blur(16px);
+  cursor: pointer;
+}
+.ep-overlay-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.ep-overlay-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  gap: 8px 16px;
+}
+.ep-overlay-fact {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.ep-overlay-fact-label {
+  font-size: 0.62rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+}
+.ep-overlay-fact-value {
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+}
+.ep-overlay-summary {
+  margin: 0;
+  font-size: 0.88rem;
+  line-height: 1.6;
+  color: var(--text-secondary);
+}
+.ep-overlay-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+@media (max-width: 600px) {
+  .episode-content { padding: 16px 16px 18px; }
+  .ep-overlay-name { font-size: 1.05rem; }
+}
+
 .detail-loading {
   display: flex;
   flex-direction: column;
@@ -1258,6 +1461,9 @@ input {
 .detail-actions .btn-trash {
   padding: 0.35rem 0.55rem;
 }
+.detail-actions .btn-pin {
+  padding: 0.35rem 0.55rem;
+}
 .detail-actions .remove-error-msg {
   margin-bottom: 0;
 }
@@ -1284,6 +1490,25 @@ input {
   text-transform: uppercase;
   letter-spacing: 0.1em;
   color: var(--text-muted);
+}
+
+/* Small "via JustWatch" credit that sits inside the section title */
+.detail-section-title-credit {
+  margin-left: 6px;
+  font-size: 0.85em;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  text-transform: none;
+  color: var(--text-muted);
+}
+.detail-section-title-credit a {
+  color: var(--text-secondary);
+  text-decoration: none;
+  transition: color var(--transition);
+}
+.detail-section-title-credit a:hover {
+  color: var(--text-primary);
+  text-decoration: underline;
 }
 
 /* Section header row — title on the left, collapse toggle flush opposite it */
@@ -2217,8 +2442,26 @@ a.detail-franchise-name:hover {
 }
 .detail-season-meta--collapsed .detail-season-meta-body { display: none; }
 .detail-season-meta-facts {
-  font-size: 0.75rem;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 8px 16px;
+}
+.detail-season-fact {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.detail-season-fact-label {
+  font-size: 0.64rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
   color: var(--text-muted);
+}
+.detail-season-fact-value {
+  font-size: 0.8rem;
+  color: var(--text-secondary);
 }
 .detail-season-meta-overview {
   font-size: 0.85rem;
@@ -2262,7 +2505,13 @@ a.detail-franchise-name:hover {
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   overflow: hidden;
+  cursor: pointer;
   transition: border-color var(--transition), background var(--transition);
+}
+
+.detail-episode-card:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 2px;
 }
 
 .detail-episode-card:hover {
@@ -2283,6 +2532,12 @@ a.detail-franchise-name:hover {
   height: 100%;
   object-fit: cover;
   display: block;
+}
+
+/* Episode thumbnails start blurred (spoiler guard) — tap to reveal */
+.detail-ep-thumb-wrap--spoiler {
+  filter: blur(10px);
+  transition: filter var(--transition);
 }
 
 .detail-ep-thumb-placeholder {
@@ -2388,6 +2643,13 @@ a.detail-franchise-name:hover {
   position: relative;
   cursor: pointer;
   border-radius: var(--radius-sm);
+}
+
+/* Blurred fact value (e.g. a show's ending) — smaller hint text */
+.detail-fact-spoiler .detail-spoiler-text { filter: blur(6px); }
+.detail-fact-spoiler .detail-spoiler-hint {
+  font-size: 0.55rem;
+  letter-spacing: 0.04em;
 }
 .detail-spoiler-text {
   filter: blur(7px);

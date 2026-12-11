@@ -86,6 +86,11 @@
               aria-label="Search or filter"
               autocomplete="off"
             />
+            <button type="button" id="search-clear-btn" class="search-clear-btn hidden" aria-label="Clear search text">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path d="M18 6L6 18M6 6l12 12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+              </svg>
+            </button>
           </div>
           <button id="search-btn" class="btn btn-secondary" title="Search to add new titles">
             <span class="btn-text">Search</span>
@@ -173,6 +178,14 @@
                   <path d="M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
                 </svg>
                 <span class="btn-text">Select</span>
+              </button>
+              <button id="clear-pins-btn" class="btn btn-ghost btn-sm" title="Unpin all titles" aria-label="Unpin all titles">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <path d="M16 12V4h1V2H7v2h1v8l-2 2v2h5.2v6h1.6v-6H18v-2l-2-2z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+                  <path d="M3 3l18 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+                </svg>
+                <span class="btn-text">Unpin all</span>
+                <span class="btn-spinner spinner hidden" aria-hidden="true"></span>
               </button>
             </div>
 
@@ -519,6 +532,19 @@
       <p id="detail-error" class="error-msg hidden" role="alert"></p>
       <!-- content (populated by JS) -->
       <div id="detail-content" class="detail-content hidden"></div>
+    </div>
+  </div>
+
+  <!-- ── Episode Detail Overlay ─────────────────────────────────────── -->
+  <div id="episode-overlay" class="episode-overlay hidden" role="dialog" aria-modal="true" aria-label="Episode details">
+    <div class="episode-backdrop" id="episode-backdrop"></div>
+    <div class="episode-panel" id="episode-panel">
+      <button id="episode-close-btn" class="episode-close-btn" aria-label="Close episode details">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path d="M18 6L6 18M6 6l12 12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+        </svg>
+      </button>
+      <div id="episode-content" class="episode-content"></div>
     </div>
   </div>
 
