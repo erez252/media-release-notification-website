@@ -143,6 +143,7 @@ document.querySelectorAll('.search-type-pills .pill').forEach(btn => {
       activeTypes.add(t);
     }
     applyTypeFilterEverywhere();
+    refreshHistoryIfActive();
   });
 });
 
@@ -439,6 +440,30 @@ function handleLogout() {
   showNewsStatus('');
   setBtnLoading(newsMakeBtn, false);
   clearError(newsError);
+  // Reset history view
+  historyItems      = [];
+  historyRendered   = 0;
+  historyCursor     = null;
+  historyHasMore    = false;
+  historyTotal      = 0;
+  historyQuery      = '';
+  historyEventType  = 'all';
+  historyMediaType  = 'all';
+  historySort       = 'newest';
+  historyReady      = false;
+  historyBusy       = false;
+  historyTypesBuilt = false;
+  historyList.innerHTML = '';
+  historyCount.textContent = '0';
+  historyEventSel.innerHTML = '<option value="all">All Events</option>';
+  historySortSel.value  = 'newest';
+  historyLoadedKey  = null;
+  hide(historyList);
+  hide(historyEmpty);
+  hide(historyFooter);
+  hide(historyEnd);
+  hide(historyLoading);
+  clearError(historyError);
   // Reset bulk-select mode
   selectMode = false;
   selectedKeys.clear();
@@ -671,6 +696,9 @@ function buildWatchCard(item) {
   btnRow.appendChild(removeBtn);
 
   footer.appendChild(btnRow);
+
+  // Footer controls must never bubble up to the card's "open info" click
+  footer.addEventListener('click', e => e.stopPropagation());
 
   card.appendChild(footer);
 
@@ -1839,6 +1867,7 @@ function buildDetailContent(d) {
       { label: 'Release Date', value: fmtDate(d.release_date) },
       { label: 'Runtime',      value: fmtRuntimeMins(d.runtime) },
       { label: 'Age Rating',   value: d.age_rating },
+      { label: 'Popularity', value: Number(d.popularity).toFixed(4) },
     ]),
     buildFactCard('Budget & Revenue', [
       { label: 'Budget',  value: d.budget  > 0 ? `$${fmt(d.budget)}`  : null },
@@ -4133,6 +4162,7 @@ searchBtn.addEventListener('click', handleSearch);
 searchInput.addEventListener('input', () => {
   syncSearchClearBtn();
   refreshListViews();
+  scheduleHistoryReload();
 });
 
 searchInput.addEventListener('keydown', e => {
@@ -4147,6 +4177,7 @@ searchClearBtn.addEventListener('click', () => {
   searchInput.value = '';
   syncSearchClearBtn();
   refreshListViews();
+  refreshHistoryIfActive();
   searchInput.focus();
 });
 
@@ -4248,18 +4279,20 @@ function switchView(view) {
   const isCalendar = view === 'calendar';
   const isRecs     = view === 'recommendations';
   const isDisc     = view === 'discover';
+  const isHist     = view === 'history';
   const isNews     = view === 'news';
 
   // Bulk select belongs to the watchlist — leave the mode when navigating away
   if (view !== 'watchlist' && selectMode) setSelectMode(false);
   if (!isCalendar) closeDayDrawer();
 
-  watchlistSection.classList.toggle('hidden', isCalendar || isRecs || isDisc || isNews);
+  watchlistSection.classList.toggle('hidden', isCalendar || isRecs || isDisc || isHist || isNews);
 
   hide(searchSection);
   hide(calendarSection);
   hide(recommendationsSection);
   hide(discoverSection);
+  hide(historySection);
   hide(newsSection);
 
   if (isCalendar) {
@@ -4274,6 +4307,9 @@ function switchView(view) {
     show(discoverSection);
     syncDiscoverControls();
     if (!discoverReady) loadDiscover();
+  } else if (isHist) {
+    show(historySection);
+    if (!historyReady || historyLoadedKey !== historyFilterKey()) loadHistory();
   } else if (isNews) {
     show(newsSection);
     if (!newsReady) loadNews();
@@ -5395,6 +5431,426 @@ const discObserver = new IntersectionObserver(entries => {
   loadDiscoverMore();
 }, { rootMargin: '400px 0px' });
 discObserver.observe(discoverSentinel);
+
+// ─────────────────────────────────────────────────────────────
+// History
+// ─────────────────────────────────────────────────────────────
+
+const historySection   = $('history-section');
+const historyError     = $('history-error');
+const historyLoading   = $('history-loading');
+const historyList      = $('history-list');
+const historyCount     = $('history-count');
+const historyEmpty     = $('history-empty');
+const historyFooter    = $('history-footer');
+const historyEnd       = $('history-end');
+const historySentinel  = $('history-sentinel');
+const historyMoreBtn   = $('history-more-btn');
+const historyEventSel  = $('history-event-type');
+const historySortSel   = $('history-sort');
+const historyRefreshBtn= $('history-refresh-btn');
+
+const HISTORY_PAGE_SIZE = 30;
+
+let historyItems        = [];     // accumulated events
+let historyRendered     = 0;      // how many are already in the DOM
+let historyCursor       = null;   // cursor for the next page
+let historyHasMore      = false;
+let historyTotal        = 0;      // filtered_total reported by the API
+let historyQuery        = '';     // server-side media_name search
+let historyEventType    = 'all';
+let historyMediaType    = 'all';
+let historySort         = 'newest';
+let historyReady        = false;  // a page has been loaded successfully
+let historyBusy         = false;  // a page request is in flight
+let historyTypesBuilt   = false;  // the event-type dropdown is only filled once
+let historySearchTimer  = null;
+let historyGen          = 0;      // invalidates superseded requests
+let historyLoadedKey    = null;   // header filter key of the currently loaded history
+
+/** The header pills can't map to the API's single media_type — only send one when exactly one is picked. */
+function historyTypeParam() {
+  return activeTypes.size === 1 ? [...activeTypes][0] : 'all';
+}
+
+/** Header search text drives the history query. */
+function historyHeaderQuery() {
+  return searchInput.value.trim();
+}
+
+/** Identity of the header-controlled history filters (search text + media pills). */
+function historyFilterKey() {
+  return `${historyHeaderQuery()}|${historyTypeParam()}`;
+}
+
+/** Events that pass the header's media-type pills. */
+function visibleHistoryEvents() {
+  return historyItems.filter(ev => matchesActiveTypes(ev.media_type));
+}
+
+/** Reload history after a header change, but only while History is the open view. */
+function refreshHistoryIfActive() {
+  if (historySection.classList.contains('hidden')) return;
+  clearTimeout(historySearchTimer);
+  loadHistory();
+}
+
+/** Debounced variant used while the user is typing in the header search. */
+function scheduleHistoryReload() {
+  if (historySection.classList.contains('hidden')) return;
+  clearTimeout(historySearchTimer);
+  historySearchTimer = setTimeout(() => {
+    if (!historySection.classList.contains('hidden')) loadHistory();
+  }, 450);
+}
+
+/** "item-add" → "Item Add" (never hardcodes the available types). */
+function historyEventLabel(type) {
+  return titleCaseWords(String(type || '').replace(/-/g, ' '));
+}
+
+/** Absolute date an event happened, e.g. "12 Dec 2026". */
+function historyEventDate(iso) {
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return '';
+  return d.toLocaleDateString('en-US', { day: 'numeric', month: 'short', year: 'numeric' });
+}
+
+/** Map an event type to a colour tone without assuming a fixed list of types. */
+function historyEventTone(type) {
+  const t = String(type || '').toLowerCase();
+  if (t.includes('add') || t.includes('create') || t.includes('new')) return 'add';
+  if (t.includes('remove') || t.includes('delete')) return 'remove';
+  if (t.includes('update') || t.includes('change') || t.includes('edit')) return 'update';
+  return '';
+}
+
+/** Render a `changes` value of any type as a short string. */
+function historyChangeValue(v) {
+  if (v === null || v === undefined) return '\u2014';
+  if (typeof v === 'object') {
+    try { return JSON.stringify(v); } catch (_) { return String(v); }
+  }
+  return String(v);
+}
+
+function historyPosterPlaceholder() {
+  const ph = document.createElement('div');
+  ph.className = 'history-poster-ph';
+  ph.textContent = '?';
+  return ph;
+}
+
+/** Open the matching media detail overlay for a history event. */
+function openHistoryEvent(ev) {
+  const type = ev.media_type;
+  if (type !== 'movie' && type !== 'tv' && type !== 'game') return;
+  const cached = watchlistData.find(i => String(i.id) === String(ev.media_id) && i.media_type === type);
+  openDetailOverlay(ev.media_id, type, type === 'tv' ? (cached?.tvmaze_id ?? null) : null);
+}
+
+function buildHistoryEvent(ev) {
+  const row = document.createElement('div');
+  row.className = 'history-event';
+  row.setAttribute('role', 'listitem');
+
+  const tone = historyEventTone(ev.event_type);
+  if (tone) row.classList.add(`history-event--${tone}`);
+
+  // Any real media type can be opened in the detail overlay
+  if (ev.media_type === 'movie' || ev.media_type === 'tv' || ev.media_type === 'game') {
+    row.classList.add('history-event--clickable');
+    row.tabIndex = 0;
+    row.addEventListener('click', () => openHistoryEvent(ev));
+    row.addEventListener('keydown', e => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      e.preventDefault();
+      openHistoryEvent(ev);
+    });
+  }
+
+  // Poster
+  const poster = document.createElement('div');
+  poster.className = 'history-poster';
+  if (ev.poster) {
+    const img = document.createElement('img');
+    img.src = ev.poster;
+    img.alt = '';
+    img.loading = 'lazy';
+    img.addEventListener('error', () => img.replaceWith(historyPosterPlaceholder()));
+    poster.appendChild(img);
+  } else {
+    poster.appendChild(historyPosterPlaceholder());
+  }
+  row.appendChild(poster);
+
+  // Body
+  const body = document.createElement('div');
+  body.className = 'history-body';
+
+  // Line 1 — media name + the date the event happened
+  const top = document.createElement('div');
+  top.className = 'history-top';
+
+  const name = document.createElement('span');
+  name.className = 'history-name';
+  name.textContent = ev.media_name || '';
+  top.appendChild(name);
+
+  const time = document.createElement('span');
+  time.className = 'history-time';
+  time.textContent = historyEventDate(ev.event_time) || newsTimeAgo(ev.event_time);
+  time.title = newsTimeAgo(ev.event_time);
+  top.appendChild(time);
+
+  body.appendChild(top);
+
+  // Line 2 — media type + event type, kept on their own line
+  const tags = document.createElement('div');
+  tags.className = 'history-tags';
+
+  if (ev.media_type) {
+    const mt = document.createElement('span');
+    mt.className = 'history-media-type';
+    mt.textContent = ev.media_type === 'tv' ? 'TV' : titleCaseWords(ev.media_type);
+    tags.appendChild(mt);
+  }
+
+  if (ev.event_type) {
+    const et = document.createElement('span');
+    et.className = 'history-event-type';
+    const etTone = historyEventTone(ev.event_type);
+    if (etTone) et.classList.add(`history-event-type--${etTone}`);
+    et.textContent = historyEventLabel(ev.event_type);
+    tags.appendChild(et);
+  }
+
+  if (tags.childElementCount) body.appendChild(tags);
+
+  // Line 3 — what the event was
+  const evName = document.createElement('span');
+  evName.className = 'history-event-name';
+  evName.textContent = ev.event_name || '';
+  body.appendChild(evName);
+
+  // Update diffs — old → new for each changed field
+  const entries = (ev.changes && typeof ev.changes === 'object') ? Object.entries(ev.changes) : [];
+  if (entries.length) {
+    const list = document.createElement('div');
+    list.className = 'history-changes';
+
+    entries.forEach(([field, pair]) => {
+      const item = document.createElement('div');
+      item.className = 'history-change';
+
+      const key = document.createElement('span');
+      key.className = 'history-change-field';
+      key.textContent = titleCaseWords(String(field).replace(/_/g, ' '));
+      item.appendChild(key);
+
+      const isPair   = pair && typeof pair === 'object';
+      const oldValue = isPair ? pair.old : undefined;
+      const newValue = isPair ? pair.new : pair;
+
+      const oldEl = document.createElement('span');
+      oldEl.className = 'history-change-old';
+      oldEl.textContent = historyChangeValue(oldValue);
+      item.appendChild(oldEl);
+
+      const arrow = document.createElement('span');
+      arrow.className = 'history-change-arrow';
+      arrow.textContent = '\u2192';
+      item.appendChild(arrow);
+
+      const newEl = document.createElement('span');
+      newEl.className = 'history-change-new';
+      newEl.textContent = historyChangeValue(newValue);
+      item.appendChild(newEl);
+
+      list.appendChild(item);
+    });
+
+    body.appendChild(list);
+  }
+
+  row.appendChild(body);
+  return row;
+}
+
+/** Fill the event-type filter once, using the types the API reports. */
+function buildHistoryEventTypeOptions(types) {
+  if (historyTypesBuilt || !Array.isArray(types) || !types.length) return;
+  historyTypesBuilt = true;
+
+  types.forEach(type => {
+    if (!type || type === 'all') return;
+    if (historyEventSel.querySelector(`option[value="${CSS.escape(type)}"]`)) return;
+
+    const opt = document.createElement('option');
+    opt.value = type;
+    opt.textContent = historyEventLabel(type);
+    historyEventSel.appendChild(opt);
+  });
+
+  historyEventSel.value = historyEventType;
+}
+
+function renderHistory({ append = false } = {}) {
+  const visible = visibleHistoryEvents();
+
+  // With 0 or 1 type picked the server already filtered, so filtered_total is exact.
+  historyCount.textContent = String(activeTypes.size >= 2 ? visible.length : (historyTotal || visible.length));
+
+  if (!visible.length) {
+    historyList.innerHTML = '';
+    historyRendered = 0;
+    hide(historyList);
+    historyEmpty.textContent = (historyQuery || historyEventType !== 'all' || activeTypes.size)
+      ? 'No events match your filters.'
+      : 'No history yet.';
+    show(historyEmpty);
+    return;
+  }
+
+  hide(historyEmpty);
+
+  if (!append || historyRendered > visible.length) {
+    historyList.innerHTML = '';
+    historyRendered = 0;
+  }
+  for (let i = historyRendered; i < visible.length; i++) {
+    historyList.appendChild(buildHistoryEvent(visible[i]));
+  }
+  historyRendered = visible.length;
+  show(historyList);
+}
+
+/** Draw the end-of-list state once nothing else can be fetched. */
+function finishHistory() {
+  const visibleCount = visibleHistoryEvents().length;
+
+  // Keep the footer/sentinel while more pages exist, even if nothing visible landed yet
+  if (!visibleCount && !historyHasMore) {
+    hide(historyFooter);
+    return;
+  }
+  show(historyFooter);
+  historyMoreBtn.classList.toggle('hidden', !historyHasMore);
+  historyEnd.classList.toggle('hidden', historyHasMore || !visibleCount);
+}
+
+async function fetchHistoryPage() {
+  // The header is the source of truth for the search text and media filter
+  historyQuery     = historyHeaderQuery();
+  historyMediaType = historyTypeParam();
+
+  const params = new URLSearchParams();
+  params.set('limit',      String(HISTORY_PAGE_SIZE));
+  params.set('sort',       historySort);
+  params.set('event_type', historyEventType);
+  params.set('media_type', historyMediaType);
+  if (historyQuery)  params.set('search', historyQuery);
+  if (historyCursor) params.set('cursor', historyCursor);
+
+  try {
+    const res = await fetch(`${API}/history/get?${params.toString()}`, {
+      method:  'POST',
+      headers: { 'Authorization': `Bearer ${currentPassword}` },
+    });
+    let data = null;
+    try { data = await res.json(); } catch (_) { /* empty body */ }
+    return { ok: res.ok, status: res.status, data };
+  } catch (_) {
+    return { ok: false, status: 0, data: null };
+  }
+}
+
+/** Append the next page. Superseded requests are dropped by the generation check. */
+async function loadHistoryMore() {
+  if (!historyHasMore) return;
+
+  const gen = ++historyGen;
+  historyBusy = true;
+  hide(historyEnd);
+  if (historyItems.length) show(historyFooter);
+  setBtnLoading(historyMoreBtn, true);
+
+  const { ok, status, data } = await fetchHistoryPage();
+  if (gen !== historyGen) return;
+
+  historyBusy = false;
+  setBtnLoading(historyMoreBtn, false);
+  hide(historyLoading);
+
+  if (!ok) {
+    hide(historyFooter);
+    historyHasMore = false;
+    showError(historyError, status === 401
+      ? 'Session expired. Please re-login.'
+      : 'Could not load history. Please try again.');
+    return;
+  }
+
+  clearError(historyError);
+  buildHistoryEventTypeOptions(data?.event_types);
+
+  const events = Array.isArray(data?.history) ? data.history : [];
+  historyItems.push(...events);
+  historyCursor  = data?.next_cursor || null;
+  historyHasMore = Boolean(data?.has_more) && Boolean(historyCursor);
+  historyReady   = true;
+  historyTotal   = Number.isFinite(data?.filtered_total) ? data.filtered_total : historyItems.length;
+
+  renderHistory({ append: true });
+  finishHistory();
+  historyLoadedKey = historyFilterKey();
+}
+
+/** Reset the list and load the first page. */
+async function loadHistory() {
+  clearError(historyError);
+  historyItems    = [];
+  historyRendered = 0;
+  historyCursor   = null;
+  historyTotal    = 0;
+  historyHasMore  = true;   // let the first request through
+  historyReady    = false;
+  historyList.innerHTML = '';
+  hide(historyList);
+  hide(historyEmpty);
+  hide(historyFooter);
+  hide(historyEnd);
+  show(historyLoading);
+  await loadHistoryMore();
+}
+
+// History controls — search text and media filter live in the header (see refreshHistoryIfActive)
+historyEventSel.addEventListener('change', () => {
+  historyEventType = historyEventSel.value;
+  loadHistory();
+});
+
+historySortSel.addEventListener('change', () => {
+  historySort = historySortSel.value;
+  loadHistory();
+});
+
+historyRefreshBtn.addEventListener('click', async () => {
+  setBtnLoading(historyRefreshBtn, true);
+  await loadHistory();
+  setBtnLoading(historyRefreshBtn, false);
+});
+
+historyMoreBtn.addEventListener('click', loadHistoryMore);
+
+// Endless scrolling — pull the next page while the sentinel is near the viewport
+const historyObserver = new IntersectionObserver(entries => {
+  if (!entries.some(e => e.isIntersecting)) return;
+  if (!historyReady || historyBusy || !historyHasMore) return;
+  if (historySection.classList.contains('hidden')) return;
+  loadHistoryMore();
+}, { rootMargin: '400px 0px' });
+historyObserver.observe(historySentinel);
 
 // ─────────────────────────────────────────────────────────────
 // News

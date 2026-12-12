@@ -56,6 +56,7 @@
             <button class="pill" data-view="calendar">Calendar</button>
             <button class="pill" data-view="recommendations">Recommendations</button>
             <button class="pill" data-view="discover">Discover</button>
+            <button class="pill" data-view="history">History</button>
             <button class="pill" data-view="news">News</button>
           </div>
         </div>
@@ -68,34 +69,36 @@
 
         <!-- Global search / filter bar -->
         <div class="search-bar" role="search">
+          <div class="search-bar-row">
+            <div class="search-input-wrap">
+              <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path d="M21 21l-4.35-4.35M11 19a8 8 0 100-16 8 8 0 000 16z" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+              </svg>
+              <input
+                type="text"
+                id="search-input"
+                class="text-input search-text"
+                placeholder="Search or filter…"
+                aria-label="Search or filter"
+                autocomplete="off"
+              />
+              <button type="button" id="search-clear-btn" class="search-clear-btn hidden" aria-label="Clear search text">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <path d="M18 6L6 18M6 6l12 12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+                </svg>
+              </button>
+            </div>
+            <button id="search-btn" class="btn btn-secondary" title="Search to add new titles">
+              <span class="btn-text">Search</span>
+              <span class="btn-spinner spinner hidden" aria-hidden="true"></span>
+            </button>
+          </div>
           <div class="search-type-pills" role="group" aria-label="Filter by media type">
             <button class="pill active" data-type="all" aria-pressed="true">All</button>
             <button class="pill" data-type="movie" aria-pressed="false">Movies</button>
             <button class="pill" data-type="tv" aria-pressed="false">TV</button>
             <button class="pill" data-type="game" aria-pressed="false">Games</button>
           </div>
-          <div class="search-input-wrap">
-            <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-              <path d="M21 21l-4.35-4.35M11 19a8 8 0 100-16 8 8 0 000 16z" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
-            </svg>
-            <input
-              type="text"
-              id="search-input"
-              class="text-input search-text"
-              placeholder="Search or filter…"
-              aria-label="Search or filter"
-              autocomplete="off"
-            />
-            <button type="button" id="search-clear-btn" class="search-clear-btn hidden" aria-label="Clear search text">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                <path d="M18 6L6 18M6 6l12 12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
-              </svg>
-            </button>
-          </div>
-          <button id="search-btn" class="btn btn-secondary" title="Search to add new titles">
-            <span class="btn-text">Search</span>
-            <span class="btn-spinner spinner hidden" aria-hidden="true"></span>
-          </button>
         </div>
       </div>
     </header>
@@ -411,6 +414,55 @@
         </div>
 
         <p id="discover-empty" class="empty-state hidden">Nothing to discover here.</p>
+      </section>
+
+      <!-- History Section -->
+      <section id="history-section" class="history-section hidden" aria-label="History">
+        <div class="history-header">
+          <div class="history-title-row">
+            <h2 class="section-title">
+              History
+              <span id="history-count" class="count-badge">0</span>
+            </h2>
+
+            <button id="history-refresh-btn" class="btn btn-ghost btn-sm" title="Reload history" aria-label="Reload history">
+              <svg class="refresh-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+              <span class="btn-spinner spinner hidden" aria-hidden="true"></span>
+            </button>
+          </div>
+
+          <div class="history-controls">
+            <select id="history-event-type" class="filter-select" aria-label="Filter by event type">
+              <option value="all">All Events</option>
+            </select>
+            <select id="history-sort" class="filter-select" aria-label="Sort events">
+              <option value="newest">Newest first</option>
+              <option value="oldest">Oldest first</option>
+            </select>
+          </div>
+        </div>
+
+        <p id="history-error" class="error-msg hidden" role="alert"></p>
+
+        <div id="history-loading" class="loading-state hidden">
+          <div class="spinner spinner-lg" aria-hidden="true"></div>
+          <p>Loading history&hellip;</p>
+        </div>
+
+        <div id="history-list" class="history-list hidden" role="list"></div>
+
+        <div id="history-footer" class="history-footer hidden">
+          <button id="history-more-btn" class="btn btn-secondary">
+            <span class="btn-text">Load more</span>
+            <span class="btn-spinner spinner hidden" aria-hidden="true"></span>
+          </button>
+          <div id="history-sentinel" class="history-sentinel" aria-hidden="true"></div>
+          <p id="history-end" class="history-end hidden">You&rsquo;ve reached the end.</p>
+        </div>
+
+        <p id="history-empty" class="empty-state hidden">No history yet.</p>
       </section>
 
       <!-- News Section -->
