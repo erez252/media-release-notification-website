@@ -5555,20 +5555,21 @@ function historyChangeValue(field, v) {
   const key = String(field || '').toLowerCase();
 
   if (typeof v === 'string') {
-    // Full timestamp (airstamp) → readable local date + time
+    // Full timestamp (airstamp) → English date + a time that follows the
+    // browser's clock (AM/PM only when the browser uses it), like the rest of the site.
     if (key === 'airstamp') {
       const d = new Date(v);
       if (!isNaN(d.getTime())) {
-        return d.toLocaleString(undefined, {
-          day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit',
-        });
+        const date = d.toLocaleDateString('en-US', { day: 'numeric', month: 'short', year: 'numeric' });
+        const time = d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+        return `${date}, ${time}`;
       }
     }
     // Date-only fields → readable local date
     if (HISTORY_DATE_FIELDS.has(key)) {
       const d = new Date(v);
       if (!isNaN(d.getTime())) {
-        return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+        return d.toLocaleDateString('en-US', { day: 'numeric', month: 'short', year: 'numeric' });
       }
     }
     if (key === 'type') return titleCaseWords(v);
