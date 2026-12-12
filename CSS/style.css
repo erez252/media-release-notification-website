@@ -4179,13 +4179,14 @@ body.bulk-open .back-to-top { bottom: 86px; }
 }
 .history-change {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   gap: 6px;
   flex-wrap: wrap;
   font-size: 0.75rem;
 }
 .history-change-field {
-  min-width: 72px;
+  flex: 0 0 auto;
+  min-width: 88px;
   font-size: 0.62rem;
   font-weight: 700;
   text-transform: uppercase;
@@ -4200,7 +4201,8 @@ body.bulk-open .back-to-top { bottom: 86px; }
 }
 .history-change-arrow { color: var(--text-muted); }
 .history-change-new {
-  color: var(--text-secondary);
+  color: var(--text-primary);
+  font-weight: 500;
   word-break: break-word;
 }
 

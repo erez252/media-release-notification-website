@@ -5525,9 +5525,58 @@ function historyEventTone(type) {
   return '';
 }
 
-/** Render a `changes` value of any type as a short string. */
-function historyChangeValue(v) {
-  if (v === null || v === undefined) return '\u2014';
+/** Friendly label for a `changes` key: "date_format" → "Date Format". */
+function historyFieldLabel(field) {
+  return titleCaseWords(String(field || '').replace(/_/g, ' '));
+}
+
+/** `changes` keys whose values are dates rather than plain text. */
+const HISTORY_DATE_FIELDS = new Set(['airstamp', 'airdate', 'air_date', 'first_aired', 'release_date', 'released', 'date']);
+
+/** Preferred display order for `changes` keys — keeps related fields together
+    (e.g. season + number for episodes). Unknown keys keep their original order. */
+const HISTORY_CHANGE_ORDER = ['name', 'season', 'number', 'airstamp', 'runtime', 'type', 'platforms', 'developer', 'date_format'];
+
+function historyChangeRank(field) {
+  const i = HISTORY_CHANGE_ORDER.indexOf(String(field || '').toLowerCase());
+  return i === -1 ? HISTORY_CHANGE_ORDER.length : i;
+}
+
+/** Render a `changes` value of any type as a short, readable string. */
+function historyChangeValue(field, v) {
+  if (v === null || v === undefined || v === '') return '\u2014';
+
+  // Lists (e.g. platforms) → comma-separated
+  if (Array.isArray(v)) {
+    const parts = v.filter(x => x !== null && x !== undefined && x !== '').map(x => historyChangeValue(field, x));
+    return parts.length ? parts.join(', ') : '\u2014';
+  }
+
+  const key = String(field || '').toLowerCase();
+
+  if (typeof v === 'string') {
+    // Full timestamp (airstamp) → readable local date + time
+    if (key === 'airstamp') {
+      const d = new Date(v);
+      if (!isNaN(d.getTime())) {
+        return d.toLocaleString(undefined, {
+          day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit',
+        });
+      }
+    }
+    // Date-only fields → readable local date
+    if (HISTORY_DATE_FIELDS.has(key)) {
+      const d = new Date(v);
+      if (!isNaN(d.getTime())) {
+        return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+      }
+    }
+    if (key === 'type') return titleCaseWords(v);
+  }
+
+  if (key === 'runtime' && typeof v === 'number') return `${v} min`;
+  if (typeof v === 'boolean') return v ? 'Yes' : 'No';
+
   if (typeof v === 'object') {
     try { return JSON.stringify(v); } catch (_) { return String(v); }
   }
@@ -5633,8 +5682,10 @@ function buildHistoryEvent(ev) {
   evName.textContent = ev.event_name || '';
   body.appendChild(evName);
 
-  // Update diffs — old → new for each changed field
-  const entries = (ev.changes && typeof ev.changes === 'object') ? Object.entries(ev.changes) : [];
+  // Update diffs — old → new for each changed field, in a stable, related-first order
+  const entries = (ev.changes && typeof ev.changes === 'object')
+    ? Object.entries(ev.changes).sort((a, b) => historyChangeRank(a[0]) - historyChangeRank(b[0]))
+    : [];
   if (entries.length) {
     const list = document.createElement('div');
     list.className = 'history-changes';
@@ -5645,26 +5696,30 @@ function buildHistoryEvent(ev) {
 
       const key = document.createElement('span');
       key.className = 'history-change-field';
-      key.textContent = titleCaseWords(String(field).replace(/_/g, ' '));
+      key.textContent = historyFieldLabel(field);
       item.appendChild(key);
 
-      const isPair   = pair && typeof pair === 'object';
+      const isPair   = pair && typeof pair === 'object' && !Array.isArray(pair);
       const oldValue = isPair ? pair.old : undefined;
       const newValue = isPair ? pair.new : pair;
 
-      const oldEl = document.createElement('span');
-      oldEl.className = 'history-change-old';
-      oldEl.textContent = historyChangeValue(oldValue);
-      item.appendChild(oldEl);
+      // Only show an "old →" side when there is a real previous value (add events have none)
+      const hasOld = oldValue !== null && oldValue !== undefined && oldValue !== '';
+      if (hasOld) {
+        const oldEl = document.createElement('span');
+        oldEl.className = 'history-change-old';
+        oldEl.textContent = historyChangeValue(field, oldValue);
+        item.appendChild(oldEl);
 
-      const arrow = document.createElement('span');
-      arrow.className = 'history-change-arrow';
-      arrow.textContent = '\u2192';
-      item.appendChild(arrow);
+        const arrow = document.createElement('span');
+        arrow.className = 'history-change-arrow';
+        arrow.textContent = '\u2192';
+        item.appendChild(arrow);
+      }
 
       const newEl = document.createElement('span');
       newEl.className = 'history-change-new';
-      newEl.textContent = historyChangeValue(newValue);
+      newEl.textContent = historyChangeValue(field, newValue);
       item.appendChild(newEl);
 
       list.appendChild(item);
