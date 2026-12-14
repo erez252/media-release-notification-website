@@ -2592,7 +2592,11 @@ function buildSeriesFranchiseSection(d) {
     return true;
   });
 
-  if (!banner.length && !mainSeriesPair && !franchises.length) return null;
+  // Spin-offs — same entry shape as "based on": a wiki item, or a movie / tv /
+  // game that opens in-app (movie & tv also carry a poster_path)
+  const spinOffs = (d.spin_offs || []).filter(s => s && (s.name || s.wiki_id));
+
+  if (!banner.length && !mainSeriesPair && !franchises.length && !spinOffs.length) return null;
 
   const sec = detailSection('Series & Franchises');
 
@@ -2633,6 +2637,27 @@ function buildSeriesFranchiseSection(d) {
       block.appendChild(head);
     }
     block.appendChild(mainSeriesPair);
+    sagaBody.appendChild(block);
+  }
+
+  // Spin-offs — its own headed sub-section, like the franchise blocks
+  if (spinOffs.length) {
+    const block = document.createElement('div');
+    block.className = 'detail-franchise';
+
+    const head = document.createElement('div');
+    head.className = 'detail-franchise-head';
+    const headName = document.createElement('span');
+    headName.className = 'detail-franchise-name';
+    headName.textContent = 'Spin-offs';
+    head.appendChild(headName);
+    block.appendChild(head);
+
+    const row = document.createElement('div');
+    row.className = 'detail-nav-row';
+    spinOffs.forEach(s => row.appendChild(buildNavTile(s, 'Spin-off')));
+    block.appendChild(row);
+
     sagaBody.appendChild(block);
   }
 
@@ -2750,7 +2775,18 @@ function buildWikiValue(name, wikiId) {
   return wikiId ? buildExternalFactLink(name, wikiGoUrl(wikiId)) : name;
 }
 
-/** A row of linked source-material names ("Based On"). */
+/** Suffix shown in brackets after a based-on name, per media type. */
+const BASED_ON_TYPE_LABELS = { movie: 'movie', tv: 'TV show', game: 'game' };
+
+/**
+ * A row of linked source-material names ("Based On").
+ * Each entry carries a `media_type`:
+ *   · "movie" / "tv" / "game" → opens the in-app detail overlay through its
+ *     `id` (TMDB id for movie & tv, IGDB id for game) — no new tab, and the
+ *     type is shown in brackets ("The Last of Us (TV show)")
+ *   · anything else (e.g. "wiki item") → links out to Wikipedia via wiki_id /
+ *     wikidata_id, and plain text when it has neither
+ */
 function buildBasedOnValue(items) {
   const list = (items || []).filter(b => b && b.name);
   if (!list.length) return null;
@@ -2773,7 +2809,7 @@ function buildBasedOnValue(items) {
       const a = document.createElement('a');
       a.href = detailHash(target.id, target.type);
       a.className = 'detail-fact-link';
-      a.textContent = b.name;
+      a.textContent = `${b.name} (${BASED_ON_TYPE_LABELS[target.type]})`;
       wrap.appendChild(a);
     } else if (wikiId) {
       wrap.appendChild(buildExternalFactLink(b.name, wikiGoUrl(wikiId)));
