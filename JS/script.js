@@ -312,6 +312,17 @@ async function apiAuthPost(endpoint, body) {
   return { ok: res.ok, status: res.status, data };
 }
 
+/** API call that authenticates with a Bearer token using the DELETE method */
+async function apiAuthDelete(endpoint) {
+  const res = await fetch(`${API}${endpoint}`, {
+    method:  'DELETE',
+    headers: { 'Authorization': `Bearer ${currentPassword}` },
+  });
+  let data = null;
+  try { data = await res.json(); } catch (_) { /* empty body */ }
+  return { ok: res.ok, status: res.status, data };
+}
+
 // ─────────────────────────────────────────────────────────────
 // Auth
 // ─────────────────────────────────────────────────────────────
@@ -5449,6 +5460,7 @@ const historyMoreBtn   = $('history-more-btn');
 const historyEventSel  = $('history-event-type');
 const historySortSel   = $('history-sort');
 const historyRefreshBtn= $('history-refresh-btn');
+const historyClearBtn  = $('history-clear-btn');
 
 const HISTORY_PAGE_SIZE = 30;
 
@@ -5599,6 +5611,100 @@ function openHistoryEvent(ev) {
   openDetailOverlay(ev.media_id, type, type === 'tv' ? (cached?.tvmaze_id ?? null) : null);
 }
 
+/**
+ * Two-click confirm for a destructive button (mirrors the watchlist trash button).
+ * The first click arms it, the second runs onConfirm; it auto-disarms after 3s.
+ * `confirmLabel` is what the button shows while armed — pass a descriptive one so
+ * the user knows exactly what is about to be deleted.
+ */
+function attachDeleteConfirm(btn, onConfirm, confirmLabel = '\u2715 Sure?') {
+  const original = btn.innerHTML;
+  let timer = null;
+
+  const disarm = () => {
+    clearTimeout(timer);
+    btn.classList.remove('btn-trash--confirming');
+    btn.innerHTML = original;
+  };
+
+  btn.addEventListener('click', e => {
+    e.stopPropagation();
+    if (btn.classList.contains('btn-trash--confirming')) {
+      disarm();
+      onConfirm();
+      return;
+    }
+    btn.classList.add('btn-trash--confirming');
+    // Swap only the visible label so any sibling spinner node survives
+    const label = btn.querySelector('.btn-text');
+    if (label) label.textContent = confirmLabel;
+    else btn.textContent = confirmLabel;
+    timer = setTimeout(disarm, 3000);
+  });
+}
+
+/** Delete a single history event. The list only changes once the API returns success. */
+async function handleDeleteHistoryEvent(eventId, rowEl, btn) {
+  if (!eventId) return;
+
+  clearError(historyError);
+  setBtnLoading(btn, true);
+
+  const { ok, status, data } = await apiAuthDelete(`/history/delete?event_id=${encodeURIComponent(eventId)}`);
+
+  // A missing event is still reported as success — anything else is a real failure
+  if (!ok || data?.success === false) {
+    setBtnLoading(btn, false);
+    showError(historyError, status === 401
+      ? 'Session expired. Please re-login.'
+      : 'Could not delete this event. Please try again.');
+    return;
+  }
+
+  // Confirmed — drop it from state, then animate the row out
+  historyItems = historyItems.filter(ev => ev.event_id !== eventId);
+  historyTotal = Math.max(0, historyTotal - 1);
+
+  rowEl.style.transition = 'opacity 0.2s ease, transform 0.2s ease';
+  rowEl.style.opacity    = '0';
+  rowEl.style.transform  = 'scale(0.97)';
+  setTimeout(() => {
+    renderHistory();
+    finishHistory();
+  }, 200);
+}
+
+/** Wipe the whole history. Nothing is cleared on screen until the API confirms success. */
+async function handleClearHistory(btn) {
+  clearError(historyError);
+  setBtnLoading(btn, true);
+
+  const { ok, status, data } = await apiAuthDelete('/history/clear');
+
+  setBtnLoading(btn, false);
+
+  if (!ok || data?.success === false) {
+    showError(historyError, status === 401
+      ? 'Session expired. Please re-login.'
+      : 'Could not clear history. Please try again.');
+    return;
+  }
+
+  historyItems    = [];
+  historyRendered = 0;
+  historyCursor   = null;
+  historyHasMore  = false;
+  historyTotal    = 0;
+  historyReady    = false;
+  historyList.innerHTML = '';
+  hide(historyList);
+  hide(historyFooter);
+  hide(historyEnd);
+  historyCount.textContent = '0';
+  historyEmpty.textContent = 'No history yet.';
+  show(historyEmpty);
+}
+
 function buildHistoryEvent(ev) {
   const row = document.createElement('div');
   row.className = 'history-event';
@@ -5730,6 +5836,17 @@ function buildHistoryEvent(ev) {
   }
 
   row.appendChild(body);
+
+  // Per-event delete — never bubbles up to the row's "open detail" click
+  const del = document.createElement('button');
+  del.type = 'button';
+  del.className = 'btn btn-trash history-delete-btn';
+  del.title = 'Delete this event';
+  del.setAttribute('aria-label', 'Delete this event');
+  del.innerHTML = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true"><polyline points="3 6 5 6 21 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6M10 11v6M14 11v6M9 6V4a1 1 0 011-1h4a1 1 0 011 1v2" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  attachDeleteConfirm(del, () => handleDeleteHistoryEvent(ev.event_id, row, del));
+  row.appendChild(del);
+
   return row;
 }
 
@@ -5896,6 +6013,10 @@ historyRefreshBtn.addEventListener('click', async () => {
   await loadHistory();
   setBtnLoading(historyRefreshBtn, false);
 });
+
+// Clear-all uses the same two-click confirm as the per-event delete,
+// with a descriptive label so it's clear the whole history is about to go
+attachDeleteConfirm(historyClearBtn, () => handleClearHistory(historyClearBtn), 'Clear all history?');
 
 historyMoreBtn.addEventListener('click', loadHistoryMore);
 

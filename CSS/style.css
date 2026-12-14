@@ -976,6 +976,12 @@ input {
   padding: 0.4rem 0.5rem;
 }
 
+/* Clear-history carries a longer, descriptive confirm label */
+#history-clear-btn.btn-trash--confirming {
+  padding: 0.4rem 0.7rem;
+  white-space: nowrap;
+}
+
 /* Result footer — make it a row so info + add sit side by side */
 .result-footer {
   margin-top: auto;
@@ -4068,6 +4074,12 @@ body.bulk-open .back-to-top { bottom: 86px; }
 .history-event--add    { border-left-color: #5de699; }
 .history-event--remove { border-left-color: #f2686b; }
 .history-event--update { border-left-color: #ffd166; }
+
+/* Per-event delete control (two-click confirm, like the watchlist trash) */
+.history-delete-btn {
+  align-self: flex-start;
+  padding: 0.35rem 0.45rem;
+}
 
 .history-poster {
   flex: 0 0 auto;
