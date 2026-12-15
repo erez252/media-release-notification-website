@@ -1792,6 +1792,12 @@ function buildDetailContent(d) {
     a.className = 'detail-ext-link'; a.textContent = 'Disney+';
     linksRow.appendChild(a);
   }
+  if (d.netflix) {
+    const a = document.createElement('a');
+    a.href = d.netflix; a.target = '_blank'; a.rel = 'noopener noreferrer';
+    a.className = 'detail-ext-link'; a.textContent = 'Netflix';
+    linksRow.appendChild(a);
+  }
   if (d.stremio_link) {
     const a = document.createElement('a');
     a.href = d.stremio_link; a.target = '_blank'; a.rel = 'noopener noreferrer';
@@ -1870,6 +1876,7 @@ function buildDetailContent(d) {
     { label: 'Based On',  value: buildWikiArrayLinks(d.based_on)},
     { label: 'Collection',  value: d.belongs_to_collection? buildExternalFactLink(d.belongs_to_collection?.name, `https://www.themoviedb.org/collection/${d.belongs_to_collection?.id}`) : ""},
     { label: 'Set In',        value: buildWikiArrayLinks(d.set_in_periods), wide: true },
+    { label: 'Story Set In (time)',        value: buildWikiArrayLinks(d.time_indexes), wide: true },
     { label: 'Story Set In (countries)',        value: buildWikiArrayLinks(d.narrative_countries), wide: true },
     { label: 'Story Set In',        value: buildWikiArrayLinks(d.narrative_locations), wide: true },
   ];
@@ -1881,6 +1888,8 @@ function buildDetailContent(d) {
       { label: 'Runtime',       value: fmtRuntimeMins(d.runtime) },
       { label: 'Age Rating',    value: d.age_rating },
       { label: 'Aspect Ratio',  value: d.aspect_ratios?.length ? d.aspect_ratios.map(a => a.name).join(', ') : null },
+      { label: 'Film Formats',        value: buildWikiArrayLinks(d.film_formats)},
+      { label: 'Colors',        value: buildWikiText(d.colors)},
       { label: 'Popularity',    value: Number(d.popularity).toFixed(4) },
     ]),
     buildFactCard('Budget & Revenue', [
@@ -1895,6 +1904,10 @@ function buildDetailContent(d) {
       { label: 'Filmed In', value: buildWikiArrayLinks(d.filming_locations), wide: true },
     ]),
     buildFactCard('Universe & Source', movieSourceFacts),
+    buildFactCard('Setting & Context', [
+      { label: 'Story Setting', value: buildWikiArrayLinks(d.set_in_environments), wide: true },
+      { label: 'Story Events', value: buildWikiArrayLinks(d.set_during_recurring_event), wide: true },
+    ]),
     buildFactCard('Credits Scenes', [
       d.during_credits !== undefined ? { label: 'During Credits', value: buildCreditsValue(d.during_credits) } : null,
       d.after_credits  !== undefined ? { label: 'After Credits',  value: buildCreditsValue(d.after_credits)  } : null,
@@ -3314,6 +3327,12 @@ function buildTVDetailContent(d) {
     a.className = 'detail-ext-link'; a.textContent = 'Disney+';
     linksRow.appendChild(a);
   }
+  if (d.netflix) {
+    const a = document.createElement('a');
+    a.href = d.netflix; a.target = '_blank'; a.rel = 'noopener noreferrer';
+    a.className = 'detail-ext-link'; a.textContent = 'Netflix';
+    linksRow.appendChild(a);
+  }
   if (d.stremio_link) {
     const a = document.createElement('a');
     a.href = d.stremio_link; a.target = '_blank'; a.rel = 'noopener noreferrer';
@@ -3371,7 +3390,8 @@ function buildTVDetailContent(d) {
         ? buildWikiValue(d.main_franchises[0].name, d.main_franchises[0].wiki_id || d.main_franchises[0].wikidata_id)
         : null },
     { label: 'Based On',  value: buildWikiArrayLinks(d.based_on), wide: true },
-    { label: 'Set In',        value: buildWikiArrayLinks(d.set_in_), wide: true },
+    { label: 'Set In',        value: buildWikiArrayLinks(d.set_in_periods), wide: true },
+    { label: 'Story Set In (time)',        value: buildWikiArrayLinks(d.time_indexes), wide: true },
     { label: 'Story Set In (countries)',        value: buildWikiArrayLinks(d.narrative_countries), wide: true },
     { label: 'Story Set In',        value: buildWikiArrayLinks(d.narrative_locations), wide: true },
   ];
@@ -3383,8 +3403,9 @@ function buildTVDetailContent(d) {
       { label: 'Type',          value: d.type },
       { label: 'Age Rating',    value: d.age_rating },
       { label: 'Aspect Ratio',        value: buildWikiArrayLinks(d.aspect_ratios)},
+      { label: 'Film Formats',        value: buildWikiArrayLinks(d.film_formats)},
+      { label: 'Colors',        value: buildWikiText(d.colors)},
       { label: 'Popularity',    value: Number(d.popularity).toFixed(4) },
-      // { label: 'Popularity', value: d.popularity},
     ]),
     buildFactCard('Runtime & Scale', [
       { label: 'Seasons',       value: d.number_of_seasons  > 0 ? String(d.number_of_seasons)  : null },
@@ -3408,6 +3429,10 @@ function buildTVDetailContent(d) {
       { label: 'Revenue',   value: d.revenue > 0 ? `$${(d.revenue).toLocaleString('en-US')}` : null },
     ]),
     buildFactCard('Universe & Source', tvSourceFacts),
+    buildFactCard('Setting & Context', [
+      { label: 'Story Setting', value: buildWikiArrayLinks(d.set_in_environments), wide: true },
+      { label: 'Story Events', value: buildWikiArrayLinks(d.set_during_recurring_event), wide: true },
+    ]),
   ].forEach(card => { if (card) factsWrap.appendChild(card); });
 
   if (factsWrap.children.length) body.appendChild(factsWrap);
