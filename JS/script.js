@@ -1891,8 +1891,8 @@ function buildDetailContent(d) {
       { label: 'Studio',    value: d.production_companies?.[0]?.name },
       { label: 'Country',   value: d.origin_country?.length ? d.origin_country.map(fullRegion).join(', ') : null },
       { label: 'Language',  value: d.original_language ? fullLang(d.original_language) : null },
-      { label: 'Filmed In', value: buildWikiArrayLinks(d.filming_locations), wide: true },
       { label: 'Filmed In (countries)', value: buildWikiArrayLinks(d.filming_countries), wide: true },
+      { label: 'Filmed In', value: buildWikiArrayLinks(d.filming_locations), wide: true },
     ]),
     buildFactCard('Universe & Source', movieSourceFacts),
     buildFactCard('Credits Scenes', [
