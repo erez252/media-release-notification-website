@@ -1870,6 +1870,7 @@ function buildDetailContent(d) {
     { label: 'Based On',  value: buildWikiArrayLinks(d.based_on)},
     { label: 'Collection',  value: d.belongs_to_collection? buildExternalFactLink(d.belongs_to_collection?.name, `https://www.themoviedb.org/collection/${d.belongs_to_collection?.id}`) : ""},
     { label: 'Set In',        value: buildWikiArrayLinks(d.set_in_periods), wide: true },
+    { label: 'Story Set In (countries)',        value: buildWikiArrayLinks(d.narrative_countries), wide: true },
     { label: 'Story Set In',        value: buildWikiArrayLinks(d.narrative_locations), wide: true },
   ];
 
@@ -1891,6 +1892,7 @@ function buildDetailContent(d) {
       { label: 'Country',   value: d.origin_country?.length ? d.origin_country.map(fullRegion).join(', ') : null },
       { label: 'Language',  value: d.original_language ? fullLang(d.original_language) : null },
       { label: 'Filmed In', value: buildWikiArrayLinks(d.filming_locations), wide: true },
+      { label: 'Filmed In (countries)', value: buildWikiArrayLinks(d.filming_countries), wide: true },
     ]),
     buildFactCard('Universe & Source', movieSourceFacts),
     buildFactCard('Credits Scenes', [
@@ -3369,7 +3371,8 @@ function buildTVDetailContent(d) {
         ? buildWikiValue(d.main_franchises[0].name, d.main_franchises[0].wiki_id || d.main_franchises[0].wikidata_id)
         : null },
     { label: 'Based On',  value: buildWikiArrayLinks(d.based_on), wide: true },
-    { label: 'Set In',        value: buildWikiArrayLinks(d.set_in_periods), wide: true },
+    { label: 'Set In',        value: buildWikiArrayLinks(d.set_in_), wide: true },
+    { label: 'Story Set In (countries)',        value: buildWikiArrayLinks(d.narrative_countries), wide: true },
     { label: 'Story Set In',        value: buildWikiArrayLinks(d.narrative_locations), wide: true },
   ];
 
@@ -3399,6 +3402,7 @@ function buildTVDetailContent(d) {
       { label: 'Network',   value: d.network },
       { label: 'Country',   value: d.origin_country?.length ? d.origin_country.map(fullRegion).join(', ') : null },
       { label: 'Language',  value: d.original_language ? fullLang(d.original_language) : null },
+      { label: 'Filmed In (countries)', value: buildWikiArrayLinks(d.filming_countries), wide: true },
       { label: 'Filmed In', value: buildWikiArrayLinks(d.filming_locations), wide: true },
       { label: 'Budget',    value: d.budget  > 0 ? `$${(d.budget).toLocaleString('en-US')}`  : null },
       { label: 'Revenue',   value: d.revenue > 0 ? `$${(d.revenue).toLocaleString('en-US')}` : null },
