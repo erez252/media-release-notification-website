@@ -4454,3 +4454,88 @@ body.bulk-open .back-to-top { bottom: 86px; }
   color: var(--text-muted);
 }
 .detail-fact-link:hover .detail-fact-arrow { color: var(--text-secondary); }
+
+/* ─────────────────────────────────────────────────────────────
+   Detail — wiki chips (locations, periods, aspect ratios)
+───────────────────────────────────────────────────────────── */
+.detail-wiki-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.detail-wiki-chip {
+  font-size: 0.75rem;
+  background: rgba(255,255,255,0.05);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-full);
+  padding: 2px 9px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  text-decoration: none;
+  transition: background var(--transition), color var(--transition);
+}
+
+a.detail-wiki-chip:hover {
+  background: rgba(255,255,255,0.1);
+  color: var(--text-primary);
+}
+
+/* ─────────────────────────────────────────────────────────────
+   Detail — Awards & Nominations section
+───────────────────────────────────────────────────────────── */
+.detail-awards-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px 24px;
+}
+
+@media (max-width: 600px) {
+  .detail-awards-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.detail-awards-col {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.detail-awards-col-title {
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--text-muted);
+  margin-bottom: 2px;
+}
+
+.detail-award-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.detail-award-name {
+  font-size: 0.82rem;
+  color: var(--text-secondary);
+  line-height: 1.4;
+  flex: 1;
+  min-width: 0;
+  text-decoration: none;
+}
+
+a.detail-award-name:hover {
+  color: var(--text-primary);
+  text-decoration: underline;
+}
+
+.detail-award-year {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+  flex-shrink: 0;
+  padding-top: 1px;
+}

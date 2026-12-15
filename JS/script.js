@@ -1867,27 +1867,30 @@ function buildDetailContent(d) {
         : (d.franchises?.[0]?.name)
         ? buildWikiValue(d.franchises[0].name, d.franchises[0].wiki_id)
         : null},
-    { label: 'Based On',  value: buildBasedOnValue(d.based_on)},
-    // , wide: true 
+    { label: 'Based On',  value: buildWikiArrayLinks(d.based_on)},
     { label: 'Collection',  value: d.belongs_to_collection? buildExternalFactLink(d.belongs_to_collection?.name, `https://www.themoviedb.org/collection/${d.belongs_to_collection?.id}`) : ""},
+    { label: 'Set In',        value: buildWikiArrayLinks(d.set_in_periods), wide: true },
+    { label: 'Story Set In',        value: buildWikiArrayLinks(d.narrative_locations), wide: true },
   ];
 
   [
     buildFactCard('Release & Status', [
-      { label: 'Status',       value: d.status },
-      { label: 'Release Date', value: fmtDate(d.release_date) },
-      { label: 'Runtime',      value: fmtRuntimeMins(d.runtime) },
-      { label: 'Age Rating',   value: d.age_rating },
-      { label: 'Popularity', value: Number(d.popularity).toFixed(4) },
+      { label: 'Status',        value: d.status },
+      { label: 'Release Date',  value: fmtDate(d.release_date) },
+      { label: 'Runtime',       value: fmtRuntimeMins(d.runtime) },
+      { label: 'Age Rating',    value: d.age_rating },
+      { label: 'Aspect Ratio',  value: d.aspect_ratios?.length ? d.aspect_ratios.map(a => a.name).join(', ') : null },
+      { label: 'Popularity',    value: Number(d.popularity).toFixed(4) },
     ]),
     buildFactCard('Budget & Revenue', [
       { label: 'Budget',  value: d.budget  > 0 ? `$${fmt(d.budget)}`  : null },
       { label: 'Revenue', value: d.revenue > 0 ? `$${fmt(d.revenue)}` : null },
     ]),
     buildFactCard('Production & Origin', [
-      { label: 'Studio',   value: d.production_companies?.[0]?.name },
-      { label: 'Country',  value: d.origin_country?.length ? d.origin_country.map(fullRegion).join(', ') : null },
-      { label: 'Language', value: d.original_language ? fullLang(d.original_language) : null },
+      { label: 'Studio',    value: d.production_companies?.[0]?.name },
+      { label: 'Country',   value: d.origin_country?.length ? d.origin_country.map(fullRegion).join(', ') : null },
+      { label: 'Language',  value: d.original_language ? fullLang(d.original_language) : null },
+      { label: 'Filmed In', value: buildWikiArrayLinks(d.filming_locations), wide: true },
     ]),
     buildFactCard('Universe & Source', movieSourceFacts),
     buildFactCard('Credits Scenes', [
@@ -1905,7 +1908,7 @@ function buildDetailContent(d) {
     body.appendChild(sec);
   }
   
-  // Ratings — external scores (Metacritic, Rotten Tomatoes, …) + Sentiments
+  // Ratings — external scores (Metacritic, Rotten Tomatoes, …) + Sentiments + Awards
   const scoresSec = buildScoresSection(d);
   if (scoresSec) body.appendChild(scoresSec);
 
@@ -2455,6 +2458,51 @@ function buildScoresSection(d) {
     sec.appendChild(sentiments);
   }
 
+  // Awards & Nominations — subsection inside Ratings
+  const received  = (d.awards_received || []).filter(a => a && a.name);
+  const nominated = (d.nominated_for   || []).filter(a => a && a.name);
+  if (received.length || nominated.length) {
+    const awardsLabel = document.createElement('div');
+    awardsLabel.className = 'detail-section-sub-label';
+    awardsLabel.textContent = 'Awards & Nominations';
+    sec.appendChild(awardsLabel);
+
+    const grid = document.createElement('div');
+    grid.className = 'detail-awards-grid';
+
+    const buildGroup = (items, groupTitle, icon) => {
+      if (!items.length) return;
+      const col = document.createElement('div');
+      col.className = 'detail-awards-col';
+      const h = document.createElement('div');
+      h.className = 'detail-awards-col-title';
+      h.textContent = `${icon} ${groupTitle}`;
+      col.appendChild(h);
+      items.forEach(a => {
+        const row = document.createElement('div');
+        row.className = 'detail-award-row';
+        const name = a.wiki_id
+          ? buildExternalFactLink(a.name, wikiGoUrl(a.wiki_id))
+          : document.createElement('span');
+        if (!a.wiki_id) name.textContent = a.name;
+        name.className = (name.className ? name.className + ' ' : '') + 'detail-award-name';
+        row.appendChild(name);
+        if (a.year) {
+          const year = document.createElement('span');
+          year.className = 'detail-award-year';
+          year.textContent = a.year;
+          row.appendChild(year);
+        }
+        col.appendChild(row);
+      });
+      grid.appendChild(col);
+    };
+
+    buildGroup(received,  'Won',       '🏆');
+    buildGroup(nominated, 'Nominated', '🎖️');
+    sec.appendChild(grid);
+  }
+
   return sec;
 }
 
@@ -2775,6 +2823,82 @@ function buildWikiValue(name, wikiId) {
   return wikiId ? buildExternalFactLink(name, wikiGoUrl(wikiId)) : name;
 }
 
+/**
+ * A horizontal wrapping row of wiki-linked chips for arrays like
+ * narrative_locations, filming_locations, set_in_periods, aspect_ratios.
+ * Each item: { name, wiki_id }. Returns null when empty.
+ */
+/**
+ * Sorted comma-separated text for location/period arrays.
+ * Items are sorted: purely numeric names (years) numerically, everything else alphabetically.
+ * Returns a plain string (no DOM), or null when empty.
+ */
+function buildWikiText(items) {
+  const list = (items || []).filter(i => i && i.name);
+  if (!list.length) return null;
+  const sorted = [...list].sort((a, b) => {
+    const na = Number(a.name), nb = Number(b.name);
+    if (!isNaN(na) && !isNaN(nb)) return na - nb;
+    return a.name.localeCompare(b.name);
+  });
+  return sorted.map(i => i.name).join(' · ');
+}
+
+/**
+ * Awards section — two columns: Received (trophy) and Nominated.
+ * Each entry: { name, wiki_id, year }. Returns null when both arrays are empty.
+ */
+function buildAwardsSection(d) {
+  const received   = (d.awards_received || []).filter(a => a && a.name);
+  const nominated  = (d.nominated_for   || []).filter(a => a && a.name);
+  if (!received.length && !nominated.length) return null;
+
+  const sec = detailSection('Awards & Nominations');
+
+  const grid = document.createElement('div');
+  grid.className = 'detail-awards-grid';
+
+  const buildGroup = (items, groupTitle, icon) => {
+    if (!items.length) return;
+    const col = document.createElement('div');
+    col.className = 'detail-awards-col';
+
+    const h = document.createElement('div');
+    h.className = 'detail-awards-col-title';
+    h.textContent = `${icon} ${groupTitle}`;
+    col.appendChild(h);
+
+    items.forEach(a => {
+      const row = document.createElement('div');
+      row.className = 'detail-award-row';
+
+      const name = a.wiki_id
+        ? buildExternalFactLink(a.name, wikiGoUrl(a.wiki_id))
+        : document.createElement('span');
+      if (!a.wiki_id) name.textContent = a.name;
+      name.className = (name.className ? name.className + ' ' : '') + 'detail-award-name';
+      row.appendChild(name);
+
+      if (a.year) {
+        const year = document.createElement('span');
+        year.className = 'detail-award-year';
+        year.textContent = a.year;
+        row.appendChild(year);
+      }
+
+      col.appendChild(row);
+    });
+
+    grid.appendChild(col);
+  };
+
+  buildGroup(received,  'Won',       '🏆');
+  buildGroup(nominated, 'Nominated', '🎖️');
+
+  sec.appendChild(grid);
+  return sec;
+}
+
 /** Suffix shown in brackets after a based-on name, per media type. */
 const BASED_ON_TYPE_LABELS = { movie: 'movie', tv: 'TV show', game: 'game' };
 
@@ -2787,7 +2911,7 @@ const BASED_ON_TYPE_LABELS = { movie: 'movie', tv: 'TV show', game: 'game' };
  *   · anything else (e.g. "wiki item") → links out to Wikipedia via wiki_id /
  *     wikidata_id, and plain text when it has neither
  */
-function buildBasedOnValue(items) {
+function buildWikiArrayLinks(items) {
   const list = (items || []).filter(b => b && b.name);
   if (!list.length) return null;
 
@@ -3244,16 +3368,19 @@ function buildTVDetailContent(d) {
     { label: 'Franchise', value: (d.main_franchises?.[0]?.name && !d.previous && !d.following)
         ? buildWikiValue(d.main_franchises[0].name, d.main_franchises[0].wiki_id || d.main_franchises[0].wikidata_id)
         : null },
-    { label: 'Based On',  value: buildBasedOnValue(d.based_on), wide: true },
+    { label: 'Based On',  value: buildWikiArrayLinks(d.based_on), wide: true },
+    { label: 'Set In',        value: buildWikiArrayLinks(d.set_in_periods), wide: true },
+    { label: 'Story Set In',        value: buildWikiArrayLinks(d.narrative_locations), wide: true },
   ];
 
   [
     buildFactCard('Series Overview', [
-      { label: 'Status',     value: d.status },
-      { label: 'Ending',     value: d.ending ? buildSpoilerText(d.ending, 'detail-fact-spoiler') : null },
-      { label: 'Type',     value: d.type },
-      { label: 'Age Rating', value: d.age_rating },
-      { label: 'Popularity', value: Number(d.popularity).toFixed(4) },
+      { label: 'Status',        value: d.status },
+      { label: 'Ending',        value: d.ending ? buildSpoilerText(d.ending, 'detail-fact-spoiler') : null },
+      { label: 'Type',          value: d.type },
+      { label: 'Age Rating',    value: d.age_rating },
+      { label: 'Aspect Ratio',        value: buildWikiArrayLinks(d.aspect_ratios)},
+      { label: 'Popularity',    value: Number(d.popularity).toFixed(4) },
       // { label: 'Popularity', value: d.popularity},
     ]),
     buildFactCard('Runtime & Scale', [
@@ -3268,12 +3395,13 @@ function buildTVDetailContent(d) {
       { label: 'Airs',        value: airsStr },
     ]),
     buildFactCard('Production', [
-      { label: 'Studio',   value: d.production_companies?.[0]?.name },
-      { label: 'Network',  value: d.network },
-      { label: 'Country',  value: d.origin_country?.length ? d.origin_country.map(fullRegion).join(', ') : null },
-      { label: 'Language', value: d.original_language ? fullLang(d.original_language) : null },
-      { label: 'Budget',   value: d.budget  > 0 ? `$${(d.budget).toLocaleString('en-US')}`  : null },
-      { label: 'Revenue',  value: d.revenue > 0 ? `$${(d.revenue).toLocaleString('en-US')}` : null },
+      { label: 'Studio',    value: d.production_companies?.[0]?.name },
+      { label: 'Network',   value: d.network },
+      { label: 'Country',   value: d.origin_country?.length ? d.origin_country.map(fullRegion).join(', ') : null },
+      { label: 'Language',  value: d.original_language ? fullLang(d.original_language) : null },
+      { label: 'Filmed In', value: buildWikiArrayLinks(d.filming_locations), wide: true },
+      { label: 'Budget',    value: d.budget  > 0 ? `$${(d.budget).toLocaleString('en-US')}`  : null },
+      { label: 'Revenue',   value: d.revenue > 0 ? `$${(d.revenue).toLocaleString('en-US')}` : null },
     ]),
     buildFactCard('Universe & Source', tvSourceFacts),
   ].forEach(card => { if (card) factsWrap.appendChild(card); });
@@ -3528,7 +3656,7 @@ function buildTVDetailContent(d) {
     body.appendChild(sec);
   }
 
-  // Ratings — external scores (Metacritic, Rotten Tomatoes, …) + Sentiments
+  // Ratings — external scores (Metacritic, Rotten Tomatoes, …) + Sentiments + Awards
   const scoresSec = buildScoresSection(d);
   if (scoresSec) body.appendChild(scoresSec);
 
